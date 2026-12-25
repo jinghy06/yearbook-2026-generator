@@ -112,10 +112,6 @@ npm run dev
 
 #### 固定 12 屏顺序与缺数替代
 
-`buildStoryScenes` 永远按下面的固定顺序生成 12 屏（`sceneId` 即 `StorySceneKey`，写 `storyOverrides`、`storyPhotos` 时用这些值）：
-
-| 屏号 | `sceneId` | 屏标题 | 内容来源与无数据时的留白替代 |
-|---|---|---|---|
 M10 起，12 屏默认文案统一改成简短生活化口吻：每屏一句短主标题（默认文案最长约 64 字）+ 最多 1 句补充行，不再在界面叠加大段指标卡片；商户、物品、项目名里的“（虚构）”字样在故事正文中会被清掉（页面仍有「虚构演示」印章，导出仍有虚构声明）。`buildStoryScenes` 永远按下面的固定顺序生成 12 屏（`sceneId` 即 `StorySceneKey`，写 `storyOverrides`、`storyPhotos` 时用这些值）：
 
 | 屏号 | `sceneId` | 屏标题 | 内容来源与无数据时的留白替代 |
@@ -434,7 +430,7 @@ M10 起，12 屏默认文案统一改成简短生活化口吻：每屏一句短�
 
 | 成品卡片标题 | 按钮原文与下载文件名 | 内容与月度补录行为 |
 |---|---|---|
-| `12 屏故事 HTML`（独立面板，在受众面板下方） | 「**导出 12 屏故事 HTML**」→ **`{year}-story-12screens-{audience}.html`**（如 `2026-story-12screens-self.html`） | 由 `renderStoryHtml({ data, audience })` 固定生成 12 屏离线 H5（无脚本、内联 CSS、CSP `img-src data:` 允许内嵌照片）。`self` 含 `storyOverrides` 改写、照片与图注及第 11 屏记忆句；`trusted` 不含 `storyOverrides` 与图注，但保留照片、第 11 屏只用合格 trusted 记忆；`public` 剥离照片与改写，第 11 屏只出宽档。**固定 12 屏，不受卡片 `hidden`/`privacy` 影响**（详见 2.2） |
+| `12 屏故事 HTML`（独立面板，在受众面板下方） | 「**导出 12 屏故事 HTML**」→ **`{year}-story-12screens-{audience}.html`**（如 `2026-story-12screens-self.html`） | 由 `renderStoryHtml({ data, audience })` 固定生成 12 屏离线 H5（无脚本、内联 CSS、CSP `img-src data:` 允许内嵌照片）。`self` 含 `storyOverrides` 改写、照片与图注及第 11 屏记忆句；`trusted` 不含 `storyOverrides` 与图注，但保留照片、第 11 屏只用合格 trusted 记忆；`public` 剥离照片与改写，第 11 屏只显示固定句「有些页只留给自己。」（无补充行、facts 或覆盖宽档）。**固定 12 屏，不受卡片 `hidden`/`privacy` 影响**（详见 2.2） |
 | `项目 JSON（完整备份）`（也见顶栏） | 顶栏按钮「**导出项目 JSON 备份**」；导出中心按钮「**导出项目 JSON 并标记已保存**」。文件名均为 **`{year}-yearbook-project.json`**（如 `2026-yearbook-project.json`） | 完整导出当前 `YearbookData`（含全部原始记录、未隐藏与隐藏的覆盖 `cardOverrides`、`storyPhotos`、`storyOverrides`、全部补录与暗卡、内部证据），**不受受众选择限制**。导出后清除 `dirty`（顶栏状态变 `○ 当前已保存或未修改`），是刷新前唯一完整的存档手段 |
 | `独立离线 HTML`（四幕卡片版） | 「**导出独立 HTML**」→ **`{year}-yearbook-{audience}.html`**（如 `2026-yearbook-self.html`） | 单文件自包含内联样式、无脚本、带严格 CSP（`default-src 'none'`，禁止外链脚本/图片/表单/基础 URL，`Referrer-Policy: no-referrer`），断网双击可开。按受众投影卡片（排除 `hidden` 与低 `privacy` 卡片）；第 12 卡在 `self` 和 `trusted` 下附带过滤后的「月度补录明细」（标题、日期标签、正文、感官线索、暗卡/跳过说明），`public` 下不附明细 |
 | `Markdown 年结` | 「**导出 Markdown**」→ **`{year}-yearbook-{audience}.md`** | 纯文本年结：标题、口号、演示声明（按受众处理）、各幕与卡片读数/图例表/公式/分母/覆盖/排除/边界；第 12 卡在 `self` 和 `trusted` 下有「月度补录明细」列表，`public` 下无明细。HTML 特殊符号和 Markdown 控制字符均转义，多行内联文本折成 ` / ` 连接 |
