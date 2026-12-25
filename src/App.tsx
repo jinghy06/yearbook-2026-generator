@@ -13,6 +13,7 @@ import DataWorkbench from './components/DataWorkbench';
 import ManualEntry from './components/ManualEntry';
 import ExportCenter from './components/ExportCenter';
 import PrintBooklet from './components/PrintBooklet';
+import StoryView from './components/story/StoryView';
 
 export default function App() {
   const { state, dispatch, allCards, exportCards, finance, agent, git, saveProjectBackup } = useYearbookStudio();
@@ -22,7 +23,13 @@ export default function App() {
   const handleImportJsonText = (text: string, filename: string) => {
     try {
       const imported = importYearbookJson(text);
-      dispatch({ type: 'request-replace', label: `项目 JSON「${filename}」`, nextData: imported, section: 'catalog' });
+      dispatch({
+        type: 'request-replace',
+        label: `项目 JSON「${filename}」`,
+        nextData: imported,
+        section: 'catalog',
+        viewMode: 'story',
+      });
     } catch (err) {
       dispatch({
         type: 'set-error',
@@ -44,7 +51,18 @@ export default function App() {
 
   return (
     <>
-      {state.entered ? (
+      {state.entered && state.viewMode !== 'workbench' ? (
+        <StoryView
+          data={state.data}
+          notice={state.notice}
+          error={state.error}
+          onDispatch={dispatch}
+          onOpenWorkbench={(section) => dispatch({ type: 'open-workbench', section })}
+          onQuickSave={handleQuickSave}
+          onClearError={() => dispatch({ type: 'clear-error' })}
+        />
+      ) : null}
+      {state.entered && state.viewMode === 'workbench' ? (
         <div className="screen-app studio-shell">
           <a className="skip-link" href="#studio-main">跳到主要内容</a>
           <header className="studio-header">
@@ -63,6 +81,13 @@ export default function App() {
               </div>
             </div>
             <div className="studio-header-actions">
+              <button
+                type="button"
+                className="btn btn-primary btn-small"
+                onClick={() => dispatch({ type: 'return-to-story' })}
+              >
+                返回 12 屏故事
+              </button>
               <button type="button" className="btn btn-secondary btn-small" onClick={handleQuickSave}>
                 导出项目 JSON 备份
               </button>
@@ -81,6 +106,14 @@ export default function App() {
           <div className="studio-layout">
             <aside className="studio-sidebar">
               <nav aria-label="工作台主导航" className="main-nav">
+                <button
+                  type="button"
+                  className="main-nav-btn story-nav-btn"
+                  onClick={() => dispatch({ type: 'return-to-story' })}
+                >
+                  <span className="nav-label">← 12 屏连续故事</span>
+                  <span className="nav-hint">回到默认上滑呈现</span>
+                </button>
                 {STUDIO_SECTIONS.map((item) => (
                   <button
                     key={item.id}
@@ -185,8 +218,24 @@ export default function App() {
             hasSession={state.hasSession}
             dirty={state.dirty}
             error={state.error}
-            onLoadDemo={() => dispatch({ type: 'request-replace', label: '虚构演示年结', nextData: createFictionalSampleYearbook(), section: 'catalog' })}
-            onCreateBlank={(year) => dispatch({ type: 'request-replace', label: `${year} 年空白年结`, nextData: createEmptyYearbook(year), section: 'data' })}
+            onLoadDemo={() =>
+              dispatch({
+                type: 'request-replace',
+                label: '虚构演示年结',
+                nextData: createFictionalSampleYearbook(),
+                section: 'catalog',
+                viewMode: 'story',
+              })
+            }
+            onCreateBlank={(year) =>
+              dispatch({
+                type: 'request-replace',
+                label: `${year} 年空白年结`,
+                nextData: createEmptyYearbook(year),
+                section: 'data',
+                viewMode: 'story',
+              })
+            }
             onImportJsonText={handleImportJsonText}
             onError={(message) => dispatch({ type: 'set-error', message })}
             onResume={() => dispatch({ type: 'resume-session' })}
