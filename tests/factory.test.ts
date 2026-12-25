@@ -16,6 +16,8 @@ describe('createEmptyYearbook', () => {
     expect(data.settings.quietThresholdDays).toBe(180);
     expect(data.settings.sampleMinDenominator).toBe(10);
     expect(data.sources.every((s) => !s.connected)).toBe(true);
+    expect(data.storyPhotos).toEqual([]);
+    expect(data.storyOverrides).toEqual([]);
   });
 
   it('returns independent nested collections and validates year', () => {

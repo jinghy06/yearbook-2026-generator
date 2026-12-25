@@ -11,6 +11,7 @@ import {
   type LinkStatus,
   type PrivacyLevel,
   type ReviewVerdict,
+  STORY_SCENE_KEYS,
   type SourceKind,
   type TaskLayer,
   type Transaction,
@@ -51,7 +52,7 @@ export const CSV_FORMAT_SPECS = {
       'id', 'kind', 'amount', 'currency', 'tsAuth', 'tsPost', 'experienceStart', 'experienceEnd',
       'localTz', 'merchant', 'category', 'essential', 'accountId', 'counterAccountId', 'orderId',
       'refundOf', 'transferPairId', 'subscriptionId', 'itemId', 'projectId', 'reviewVerdict',
-      'unknownSource', 'evidenceIds', 'note',
+      'unknownSource', 'evidenceIds', 'note', 'city',
     ],
     requiredColumns: TX_REQUIRED_HEADERS,
     amountRule: 'amount 填正十进制元（最多两位小数），导入后精确转为 amountCents 整数分；方向由 kind 表达。',
@@ -171,7 +172,7 @@ function checkDuplicateIds(items: readonly unknown[], key: string, basePath: str
 
 type FieldKind =
   | 'string' | 'boolean' | 'int' | 'number' | 'enum' | 'iso' | 'tz' | 'month'
-  | 'dateOrIso' | 'currency' | 'stringArray' | 'object' | 'array';
+  | 'dateOrIso' | 'currency' | 'stringArray' | 'object' | 'array' | 'dataImage';
 
 interface FieldSpec {
   kind: FieldKind;
@@ -180,8 +181,15 @@ interface FieldSpec {
   values?: readonly string[];
   min?: number;
   max?: number;
+  maxItems?: number;
   fields?: Record<string, FieldSpec>;
   item?: FieldSpec;
+}
+
+const STORY_DATA_IMAGE_RE = /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+export function isSafeStoryPhotoSrc(value: unknown): value is string {
+  return typeof value === 'string' && STORY_DATA_IMAGE_RE.test(value);
 }
 
 function f(kind: FieldKind, extra: Omit<FieldSpec, 'kind'> = {}): FieldSpec {
@@ -289,7 +297,17 @@ function validateValue(value: unknown, spec: FieldSpec, path: string, issues: Im
       break;
     case 'array':
       if (!Array.isArray(value)) issues.push({ path, message: '必须是数组' });
-      else if (spec.item) value.forEach((item, index) => validateValue(item, spec.item!, `${path}[${index}]`, issues));
+      else {
+        if (spec.maxItems !== undefined && value.length > spec.maxItems) {
+          issues.push({ path, message: `数组最多 ${spec.maxItems} 项，当前 ${value.length} 项` });
+        }
+        if (spec.item) value.forEach((item, index) => validateValue(item, spec.item!, `${path}[${index}]`, issues));
+      }
+      break;
+    case 'dataImage':
+      if (!isSafeStoryPhotoSrc(value)) {
+        issues.push({ path, message: '照片必须是 base64 编码的 data:image/png 或 data:image/jpeg 本地数据地址' });
+      }
       break;
   }
 }
@@ -317,7 +335,7 @@ const TX_FIELDS: Record<string, FieldSpec> = {
   id: reqStr(true), kind: reqEnum(TRANSACTION_KINDS), amountCents: reqInt(0),
   currency: f('currency', { required: true }), tsAuth: reqIso(), tsPost: optIso(),
   experienceStart: optIso(), experienceEnd: optIso(), localTz: f('tz', { required: true }),
-  merchant: f('string', { required: true }), category: reqStr(true), essential: optBool(),
+  merchant: f('string', { required: true }), category: reqStr(true), city: optStr(), essential: optBool(),
   accountId: reqStr(true), counterAccountId: optStr(), orderId: optStr(), refundOf: optStr(),
   transferPairId: optStr(), subscriptionId: optStr(), itemId: optStr(), projectId: optStr(),
   reviewVerdict: optEnum(REVIEW_VERDICTS), unknownSource: optBool(),
@@ -395,7 +413,15 @@ const MEMORY_FIELDS: Record<string, FieldSpec> = {
   text: f('string', { required: true }), sensory: optStr(), whoAlias: optStr(),
   linkedIds: f('stringArray', { required: true }), visibility: reqEnum(PRIVACY_LEVELS),
   allowEvidenceLink: reqBool(), bystanderConsent: reqBool(), skipped: optBool(),
-  isDarkCard: optBool(), theme: optStr(), caption: optStr(),
+  isDarkCard: optBool(), theme: optStr(), caption: optStr(), city: optStr(),
+};
+
+const STORY_PHOTO_FIELDS: Record<string, FieldSpec> = {
+  id: reqStr(true), src: f('dataImage', { required: true }), sceneId: optEnum(STORY_SCENE_KEYS), caption: optStr(),
+};
+
+const STORY_OVERRIDE_FIELDS: Record<string, FieldSpec> = {
+  sceneId: reqEnum(STORY_SCENE_KEYS), text: reqStr(),
 };
 
 const LINK_FIELDS: Record<string, FieldSpec> = {
@@ -424,6 +450,8 @@ const ROOT_FIELDS: Record<string, FieldSpec> = {
   memories: reqArr(f('object', { fields: MEMORY_FIELDS })),
   links: reqArr(f('object', { fields: LINK_FIELDS })),
   cardOverrides: reqArr(f('object', { fields: OVERRIDE_FIELDS })),
+  storyPhotos: f('array', { maxItems: 3, item: f('object', { fields: STORY_PHOTO_FIELDS }) }),
+  storyOverrides: f('array', { maxItems: 12, item: f('object', { fields: STORY_OVERRIDE_FIELDS }) }),
 };
 
 function parseOptionalBoolean(value: string, path: string, issues: ImportIssue[]): boolean | undefined {
@@ -521,6 +549,7 @@ export function parseTransactionsCsv(text: string): Transaction[] {
       ...(optional('projectId') ? { projectId: v.projectId } : {}),
       ...(v.reviewVerdict ? { reviewVerdict: v.reviewVerdict as ReviewVerdict } : {}),
       ...(v.note ? { note: v.note } : {}),
+      ...(optional('city') ? { city: v.city } : {}),
     });
   }
 
@@ -674,9 +703,20 @@ export function validateYearbookData(input: unknown): { ok: true; data: Yearbook
     ['sources', 'id'], ['evidence', 'id'], ['transactions', 'id'], ['agentEvents', 'id'],
     ['gitCommits', 'sha'], ['gitPullRequests', 'id'], ['subscriptions', 'id'], ['durableItems', 'id'],
     ['projects', 'id'], ['memories', 'id'], ['links', 'id'], ['cardOverrides', 'cardId'],
+    ['storyPhotos', 'id'],
   ];
   for (const [key, idKey] of uniqueSpecs) {
     if (Array.isArray(input[key])) checkDuplicateIds(input[key] as unknown[], idKey, key, issues);
+  }
+  if (Array.isArray(input.storyOverrides)) {
+    const seen = new Set<string>();
+    (input.storyOverrides as unknown[]).forEach((item, index) => {
+      if (!isRecord(item) || typeof item.sceneId !== 'string') return;
+      if (seen.has(item.sceneId)) {
+        issues.push({ path: `storyOverrides[${index}].sceneId`, message: `场景覆盖重复：${item.sceneId}` });
+      }
+      seen.add(item.sceneId);
+    });
   }
   if (Array.isArray(input.transactions)) {
     (input.transactions as unknown[]).forEach((item, i) => {
