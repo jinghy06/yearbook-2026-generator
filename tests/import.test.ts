@@ -195,4 +195,82 @@ describe('JSON project import validation', () => {
     expect(() => importYearbookJson('{not json')).toThrow(DataImportError);
     expect(() => importYearbookJson('{not json')).toThrow(/JSON 语法错误/);
   });
+
+  it('imports legacy JSON without story fields and round-trips optional story fields and city', () => {
+    const legacy = createEmptyYearbook(2026);
+    legacy.transactions.push({
+      id: 't-city', kind: 'purchase', amountCents: 1200, currency: 'CNY',
+      tsAuth: '2026-05-01T10:00:00+08:00', localTz: 'Asia/Shanghai', merchant: '面馆', category: '餐饮',
+      accountId: 'a1', evidenceIds: [], city: '苏州',
+    });
+    legacy.memories.push({
+      id: 'm-city', month: 5, datePrecision: 'month', text: '去苏州走了走', city: '苏州',
+      linkedIds: [], visibility: 'self', allowEvidenceLink: true, bystanderConsent: true,
+    });
+    expect(importYearbookJson(JSON.stringify(legacy))).toEqual(legacy);
+
+    const next = structuredClone(legacy);
+    next.storyPhotos = [{ id: 'p1', src: 'data:image/png;base64,iVBORw0KGgo=', sceneId: 'cover', caption: '窗边' }];
+    next.storyOverrides = [{ sceneId: 'night', text: '那晚把窗关上了。' }];
+    expect(importYearbookJson(JSON.stringify(next))).toEqual(next);
+    expect(next.schemaVersion).toBe(1);
+
+    const csv = [
+      'id,kind,amount,currency,tsAuth,localTz,merchant,category,accountId,city',
+      't-c,purchase,12.00,CNY,2026-05-01T10:00:00+08:00,Asia/Shanghai,面馆,餐饮,a1,苏州',
+    ].join('\n');
+    expect(parseTransactionsCsv(csv)[0].city).toBe('苏州');
+  });
+
+  it('rejects unsafe story photos, over-limit photos and invalid or duplicate story overrides', () => {
+    const base = createEmptyYearbook(2026);
+    const badUrls = [
+      'https://example.com/a.png',
+      'data:image/svg+xml;base64,PHN2Zz4=',
+      'data:image/gif;base64,R0lGODdh',
+      'data:image/png;base64,',
+      'data:image/png;base64,"><script>',
+      'javascript:alert(1)',
+    ];
+    for (const src of badUrls) {
+      const d = structuredClone(base);
+      d.storyPhotos = [{ id: 'p1', src }];
+      const r = validateYearbookData(d);
+      expect(r.ok, src).toBe(false);
+      if (!r.ok) expect(r.issues.some((i) => i.path.startsWith('storyPhotos'))).toBe(true);
+    }
+
+    const tooManyPhotos = structuredClone(base);
+    tooManyPhotos.storyPhotos = [1, 2, 3, 4].map((n) => ({ id: `p${n}`, src: 'data:image/png;base64,AAAA' }));
+    expect(validateYearbookData(tooManyPhotos).ok).toBe(false);
+
+    const dupPhoto = structuredClone(base);
+    dupPhoto.storyPhotos = [
+      { id: 'p1', src: 'data:image/png;base64,AAAA' },
+      { id: 'p1', src: 'data:image/jpeg;base64,AAAA' },
+    ];
+    expect(validateYearbookData(dupPhoto).ok).toBe(false);
+
+    const badScenePhoto = structuredClone(base);
+    badScenePhoto.storyPhotos = [{ id: 'p1', src: 'data:image/png;base64,AAAA', sceneId: 'bogus' as never }];
+    expect(validateYearbookData(badScenePhoto).ok).toBe(false);
+
+    const badOverride = structuredClone(base);
+    badOverride.storyOverrides = [{ sceneId: 'not-a-scene' as never, text: 'x' }];
+    expect(validateYearbookData(badOverride).ok).toBe(false);
+
+    const dupOverride = structuredClone(base);
+    dupOverride.storyOverrides = [
+      { sceneId: 'cover', text: '一' },
+      { sceneId: 'cover', text: '二' },
+    ];
+    expect(validateYearbookData(dupOverride).ok).toBe(false);
+
+    const badCity = structuredClone(base);
+    (badCity.transactions as unknown[]) = [{
+      id: 't1', kind: 'purchase', amountCents: 100, currency: 'CNY', tsAuth: '2026-01-01T00:00:00+08:00',
+      localTz: 'Asia/Shanghai', merchant: 'x', category: '餐饮', accountId: 'a', evidenceIds: [], city: 12,
+    }];
+    expect(validateYearbookData(badCity).ok).toBe(false);
+  });
 });

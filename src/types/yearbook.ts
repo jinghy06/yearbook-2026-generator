@@ -49,6 +49,7 @@ export interface Transaction {
   localTz: string;
   merchant: string;
   category: string;
+  city?: string;
   essential?: boolean;
   accountId: string;
   counterAccountId?: string;
@@ -200,6 +201,7 @@ export interface MonthlyMemory {
   isDarkCard?: boolean;
   theme?: string;
   caption?: string;
+  city?: string;
 }
 
 export type LinkMethod = 'explicit_id' | 'path' | 'time' | 'semantic' | 'manual';
@@ -253,6 +255,54 @@ export interface CardOverride {
   hidden?: boolean;
 }
 
+export const STORY_SCENE_KEYS = [
+  'cover',
+  'beginning',
+  'ritual',
+  'night',
+  'ordinary-day',
+  'footprint',
+  'objects',
+  'delegation',
+  'rescue',
+  'keep-release',
+  'memory',
+  'signature',
+] as const;
+
+export type StorySceneKey = (typeof STORY_SCENE_KEYS)[number];
+
+export interface StoryPhoto {
+  id: string;
+  src: string;
+  sceneId?: StorySceneKey;
+  caption?: string;
+}
+
+export interface StoryOverride {
+  sceneId: StorySceneKey;
+  text: string;
+}
+
+export interface StorySceneFact {
+  label: string;
+  value: string;
+}
+
+export interface StoryScene {
+  id: StorySceneKey;
+  number: number;
+  indexLabel: string;
+  title: string;
+  headline: string;
+  lines: string[];
+  facts: StorySceneFact[];
+  photos: StoryPhoto[];
+  evidenceIds: string[];
+  status: StoryCardStatus;
+  isDemo: boolean;
+}
+
 export interface YearbookSettings {
   quietThresholdDays: number;
   humanLogins: string[];
@@ -284,6 +334,8 @@ export interface YearbookData {
   memories: MonthlyMemory[];
   links: CrossSourceLink[];
   cardOverrides: CardOverride[];
+  storyPhotos?: StoryPhoto[];
+  storyOverrides?: StoryOverride[];
   settings: YearbookSettings;
 }
 
