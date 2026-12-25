@@ -1,0 +1,21 @@
+node_modules/
+dist/
+coverage/
+*.local
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+
+# Local-only source snapshots and generated archives
+inbox/
+work/
+normalized/
+private-facts/
+public-facts/
+out/
+*.sqlite
+*.sqlite3
+*.zip
