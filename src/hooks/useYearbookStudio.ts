@@ -16,8 +16,12 @@ export function readLocalTextFile(file: File): Promise<string> {
   return file.text();
 }
 
-export function useYearbookStudio() {
-  const [state, dispatch] = useReducer(studioReducer, undefined, createInitialStudioState);
+export function useYearbookStudio(initialState?: StudioState) {
+  const [state, dispatch] = useReducer(
+    studioReducer,
+    initialState,
+    (seed) => seed ?? createInitialStudioState(),
+  );
 
   useEffect(() => {
     if (!state.dirty) return undefined;

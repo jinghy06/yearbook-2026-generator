@@ -9,24 +9,30 @@ import {
   parseTransactionsCsv,
 } from '../lib/import';
 import { DataImportError, type ImportIssue } from '../lib/errors';
-import type {
-  CardOverride,
-  ChainStage,
-  CrossSourceLink,
-  DatePrecision,
-  LinkMethod,
-  LinkStatus,
-  MonthlyMemory,
-  PrivacyLevel,
-  Project,
-  ProjectState,
-  ReviewVerdict,
-  StoryCard,
-  YearbookData,
-  YearbookSettings,
+import { isSafeStoryPhotoSrc } from '../lib/import';
+import {
+  STORY_SCENE_KEYS,
+  type CardOverride,
+  type ChainStage,
+  type CrossSourceLink,
+  type DatePrecision,
+  type LinkMethod,
+  type LinkStatus,
+  type MonthlyMemory,
+  type PrivacyLevel,
+  type Project,
+  type ProjectState,
+  type ReviewVerdict,
+  type StoryCard,
+  type StoryOverride,
+  type StoryPhoto,
+  type StorySceneKey,
+  type YearbookData,
+  type YearbookSettings,
 } from '../types/yearbook';
 
 export type StudioSection = 'catalog' | 'cards' | 'data' | 'manual' | 'export';
+export type StudioViewMode = 'story' | 'workbench';
 
 export const STUDIO_SECTIONS: ReadonlyArray<{ id: StudioSection; label: string; shortLabel: string; hint: string }> = [
   { id: 'catalog', label: '四幕十二卡目录', shortLabel: '目录', hint: '按四幕浏览十二张双面卡的就绪度、隐藏状态与隐私档位' },
@@ -123,12 +129,15 @@ export interface CsvMergeReport {
 export interface PendingReplacement {
   label: string;
   nextData: YearbookData;
+  section?: StudioSection;
+  viewMode?: StudioViewMode;
 }
 
 export interface StudioState {
   entered: boolean;
   hasSession: boolean;
   data: YearbookData;
+  viewMode?: StudioViewMode;
   section: StudioSection;
   selectedCardId: string;
   selectedMonth: number;
@@ -144,12 +153,17 @@ export type StudioAction =
   | { type: 'enter-blank'; year: number }
   | { type: 'convert-demo-to-real' }
   | { type: 'request-convert-demo' }
-  | { type: 'request-replace'; label: string; nextData: YearbookData; section?: StudioSection }
+  | { type: 'request-replace'; label: string; nextData: YearbookData; section?: StudioSection; viewMode?: StudioViewMode }
   | { type: 'confirm-replace' }
   | { type: 'cancel-replace' }
   | { type: 'resume-session' }
   | { type: 'back-to-landing' }
+  | { type: 'set-view-mode'; viewMode: StudioViewMode }
+  | { type: 'open-workbench'; section?: StudioSection }
+  | { type: 'return-to-story' }
   | { type: 'set-section'; section: StudioSection }
+  | { type: 'set-story-override'; sceneId: StorySceneKey; text: string }
+  | { type: 'set-story-photos'; photos: StoryPhoto[] }
   | { type: 'open-card'; cardId: string }
   | { type: 'set-selected-month'; month: number }
   | { type: 'set-card-user-text'; cardId: string; userText: string }
@@ -184,6 +198,7 @@ export function createInitialStudioState(): StudioState {
     entered: false,
     hasSession: false,
     data: createFictionalSampleYearbook(),
+    viewMode: 'story',
     section: 'catalog',
     selectedCardId: 'card-01',
     selectedMonth: 1,
@@ -705,12 +720,18 @@ export function linkVisualLabel(link: CrossSourceLink): string {
   return '已隐藏（不进入正面统计）';
 }
 
-export function applyReplaceTarget(state: StudioState, nextData: YearbookData, section?: StudioSection): StudioState {
+export function applyReplaceTarget(
+  state: StudioState,
+  nextData: YearbookData,
+  section?: StudioSection,
+  viewMode: StudioViewMode = 'story',
+): StudioState {
   return {
     ...state,
     entered: true,
     hasSession: true,
     data: nextData,
+    viewMode,
     section: section ?? 'catalog',
     selectedCardId: 'card-01',
     dirty: false,
@@ -721,15 +742,43 @@ export function applyReplaceTarget(state: StudioState, nextData: YearbookData, s
   };
 }
 
+export function applyStoryOverride(data: YearbookData, sceneId: StorySceneKey, text: string): YearbookData {
+  if (!(STORY_SCENE_KEYS as readonly string[]).includes(sceneId)) return data;
+  const normalized = text.replace(/\s+/g, ' ').trim().slice(0, 120).trim();
+  const existing = (data.storyOverrides ?? []).filter((item) => item.sceneId !== sceneId);
+  const nextOverrides: StoryOverride[] = [...existing];
+  if (normalized) nextOverrides.push({ sceneId, text: normalized });
+  nextOverrides.sort((a, b) => STORY_SCENE_KEYS.indexOf(a.sceneId) - STORY_SCENE_KEYS.indexOf(b.sceneId));
+  return touchData(data, { storyOverrides: nextOverrides });
+}
+
+export function sanitizeStoryPhotos(photos: readonly StoryPhoto[] | undefined): StoryPhoto[] {
+  if (!Array.isArray(photos)) return [];
+  const result: StoryPhoto[] = [];
+  const seenIds = new Set<string>();
+  for (const item of photos) {
+    if (!item || typeof item.id !== 'string' || !item.id.trim() || seenIds.has(item.id)) continue;
+    if (!isSafeStoryPhotoSrc(item.src)) continue;
+    if (item.sceneId !== undefined && !(STORY_SCENE_KEYS as readonly string[]).includes(item.sceneId)) continue;
+    seenIds.add(item.id);
+    const next: StoryPhoto = { id: item.id.trim(), src: item.src };
+    if (item.sceneId) next.sceneId = item.sceneId;
+    if (typeof item.caption === 'string' && item.caption.trim()) next.caption = item.caption.trim().slice(0, 80);
+    result.push(next);
+    if (result.length === 3) break;
+  }
+  return result;
+}
+
 export function studioReducer(state: StudioState, action: StudioAction): StudioState {
   switch (action.type) {
     case 'enter-demo':
       return applyReplaceTarget(state, createFictionalSampleYearbook());
     case 'enter-blank':
-      return applyReplaceTarget(state, createEmptyYearbook(action.year), 'data');
+      return applyReplaceTarget(state, createEmptyYearbook(action.year), 'data', 'story');
     case 'convert-demo-to-real':
       return {
-        ...applyReplaceTarget(state, clearDemoForRealYearbook(state.data), state.section),
+        ...applyReplaceTarget(state, clearDemoForRealYearbook(state.data), state.section, state.viewMode),
         notice: '已清除全部虚构演示记录与覆盖，当前为空白真实年结（isFictionalDemo=false），现在可以导入你的 CSV。',
       };
     case 'request-convert-demo': {
@@ -737,22 +786,42 @@ export function studioReducer(state: StudioState, action: StudioAction): StudioS
       const label = '清除虚构演示并转为空白真实年结';
       if (!state.dirty) {
         return {
-          ...applyReplaceTarget(state, nextData, state.section),
+          ...applyReplaceTarget(state, nextData, state.section, state.viewMode),
           notice: '已清除全部虚构演示记录并转为空白真实年结，现在可以导入你的真实 CSV。',
         };
       }
-      return { ...state, pendingReplacement: { label, nextData }, error: '' };
+      return {
+        ...state,
+        pendingReplacement: { label, nextData, section: state.section, viewMode: state.viewMode },
+        error: '',
+      };
     }
     case 'request-replace': {
+      const viewMode = action.viewMode ?? 'story';
       if (!state.dirty) {
-        return { ...applyReplaceTarget(state, action.nextData, action.section), notice: `已载入：${action.label}` };
+        return {
+          ...applyReplaceTarget(state, action.nextData, action.section, viewMode),
+          notice: `已载入：${action.label}`,
+        };
       }
-      return { ...state, pendingReplacement: { label: action.label, nextData: action.nextData }, error: '' };
+      return {
+        ...state,
+        pendingReplacement: {
+          label: action.label,
+          nextData: action.nextData,
+          section: action.section,
+          viewMode,
+        },
+        error: '',
+      };
     }
     case 'confirm-replace': {
       if (!state.pendingReplacement) return state;
-      const { nextData, label } = state.pendingReplacement;
-      return { ...applyReplaceTarget(state, nextData), notice: `已载入：${label}，此前的未导出内存修改已结束。` };
+      const { nextData, label, section, viewMode } = state.pendingReplacement;
+      return {
+        ...applyReplaceTarget(state, nextData, section, viewMode ?? 'story'),
+        notice: `已载入：${label}，此前的未导出内存修改已结束。`,
+      };
     }
     case 'cancel-replace':
       return { ...state, pendingReplacement: null, notice: '已取消替换，当前修改继续保留在内存中。' };
@@ -760,8 +829,37 @@ export function studioReducer(state: StudioState, action: StudioAction): StudioS
       return { ...state, entered: true };
     case 'back-to-landing':
       return { ...state, entered: false, pendingReplacement: null, error: '' };
+    case 'set-view-mode':
+      return { ...state, viewMode: action.viewMode };
+    case 'open-workbench':
+      return { ...state, entered: true, viewMode: 'workbench', section: action.section ?? state.section };
+    case 'return-to-story':
+      return { ...state, viewMode: 'story' };
     case 'set-section':
       return { ...state, section: action.section };
+    case 'set-story-override': {
+      const normalized = action.text.replace(/\s+/g, ' ').trim();
+      const sceneNumber = STORY_SCENE_KEYS.indexOf(action.sceneId) + 1;
+      return {
+        ...state,
+        data: applyStoryOverride(state.data, action.sceneId, action.text),
+        dirty: true,
+        error: '',
+        notice: normalized
+          ? `第 ${sceneNumber} 屏改写已保存到 storyOverrides。`
+          : `第 ${sceneNumber} 屏已恢复默认主文案。`,
+      };
+    }
+    case 'set-story-photos': {
+      const photos = sanitizeStoryPhotos(action.photos);
+      return {
+        ...state,
+        data: touchData(state.data, { storyPhotos: photos }),
+        dirty: true,
+        error: '',
+        notice: `本地照片已更新（${photos.length} / 3），只保留在当前内存与项目 JSON 备份中。`,
+      };
+    }
     case 'open-card':
       return { ...state, selectedCardId: action.cardId, section: 'cards' };
     case 'set-selected-month':

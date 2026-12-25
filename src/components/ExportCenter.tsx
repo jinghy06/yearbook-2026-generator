@@ -13,6 +13,7 @@ import {
   SHARE_CARD_HEIGHT,
   SHARE_CARD_WIDTH,
 } from '../lib/shareCard';
+import { renderStoryHtml } from '../lib/storyExport';
 import { PRIVACY_OPTIONS, type StudioAction } from '../hooks/studioState';
 import type { PrivacyLevel, StoryCard, YearbookData } from '../types/yearbook';
 import { PrivacyBadge, StatusBadge } from './common';
@@ -79,6 +80,12 @@ export default function ExportCenter({
     const html = renderStandaloneHtml({ data, cards: rawCards, audience });
     downloadTextFile(`${data.year}-yearbook-${audience}.html`, html, 'text/html');
     setNotice(`独立 HTML 已生成下载（${audienceCards.length} 张卡，完全离线自包含）。`);
+  };
+
+  const exportStoryHtml = () => {
+    const html = renderStoryHtml({ data, audience });
+    downloadTextFile(`${data.year}-story-12screens-${audience}.html`, html, 'text/html');
+    setNotice(`12 屏故事 HTML 已生成下载（固定 12 屏，受众：${AUDIENCE_LABEL[audience]}，完全离线自包含）。`);
   };
 
   const exportMarkdown = () => {
@@ -165,6 +172,17 @@ export default function ExportCenter({
             <p className="field-hint">当前为虚构演示数据，导出成品会自动带上“虚构演示”标注。</p>
           ) : null}
         </div>
+      </section>
+
+      <section className="panel-card story-export-panel" aria-labelledby="story-export-heading">
+        <div>
+          <p className="kicker">DEFAULT VIEW · 12 屏连续故事</p>
+          <h3 id="story-export-heading">12 屏故事 HTML</h3>
+          <p className="field-hint">
+            使用当前故事的固定 12 屏顺序生成单文件离线 H5，严格按上方所选受众重建：私享版含本人改写与照片，朋友版保留照片但替换本人改写，公开版剥离照片与改写。
+          </p>
+        </div>
+        <button type="button" className="btn btn-primary" onClick={exportStoryHtml}>导出 12 屏故事 HTML</button>
       </section>
 
       <div className="export-buttons-grid">
