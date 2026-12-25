@@ -6,7 +6,7 @@ import { generateStoryCards } from '../src/lib/cards';
 import { computeFinanceMetrics } from '../src/lib/finance';
 import { computeGitMetrics } from '../src/lib/git';
 import { linkLineStyle, rankCandidateLinks, triageScore } from '../src/lib/links';
-import type { CrossSourceLink } from '../src/types/yearbook';
+import type { CrossSourceLink, MonthlyMemory } from '../src/types/yearbook';
 import { validateYearbookData } from '../src/lib/import';
 
 const EXPECTED_TITLES = [
@@ -209,6 +209,78 @@ describe('fictional sample and 12-card generator', () => {
     );
     const cards = generateStoryCards(data);
     expect(cards[0].metrics.firstCommitDate).toBe('2026-01-01');
+  });
+
+  it('keeps uncreated months pending on an empty yearbook card-12', () => {
+    const data = createEmptyYearbook(2026);
+    const card12 = generateStoryCards(data).find((c) => c.number === 12)!;
+    expect(card12.status).toBe('awaiting_input');
+    expect(card12.metrics.recordedMonths).toBe(0);
+    expect(card12.metrics.skippedMonths).toBe(0);
+    expect(card12.metrics.pendingMonths).toBe(12);
+    expect(card12.metrics.darkCardCount).toBe(0);
+    expect(String(card12.front.headline)).toContain('跳过 0 个月');
+    expect(String(card12.front.headline)).not.toContain('跳过 12 个月');
+    expect(card12.back.legend.map((l) => l.value)).toEqual(Array(12).fill('待补录'));
+  });
+
+  it('distinguishes uncreated, skipped, blank, recorded and dark months on card-12', () => {
+    const data = createEmptyYearbook(2026);
+    const makeMemory = (id: string, overrides: Partial<MonthlyMemory>): MonthlyMemory => ({
+      id, datePrecision: 'month', text: '', linkedIds: [], visibility: 'self',
+      allowEvidenceLink: true, bystanderConsent: false, ...overrides,
+    });
+    data.memories.push(
+      makeMemory('m1', { month: 1, text: '一月正文' }),
+      makeMemory('m2', { month: 2, text: '', skipped: true }),
+      makeMemory('m3', { month: 3, text: '   ' }),
+      makeMemory('m4', { month: 4, text: '四月暗卡', isDarkCard: true, allowEvidenceLink: true, linkedIds: ['secret-1'] }),
+      makeMemory('m5', { month: 5, text: '五月暗卡', allowEvidenceLink: false }),
+    );
+    const card12 = generateStoryCards(data).find((c) => c.number === 12)!;
+    expect(card12.metrics.recordedMonths).toBe(1);
+    expect(card12.metrics.skippedMonths).toBe(2);
+    expect(card12.metrics.pendingMonths).toBe(7);
+    expect(card12.metrics.darkCardCount).toBe(2);
+    expect(card12.evidenceIds).not.toContain('secret-1');
+
+    const expectedLegend = [
+      '已补录', '已跳过', '已跳过', '暗卡（不挂证据）', '暗卡（不挂证据）',
+      '待补录', '待补录', '待补录', '待补录', '待补录', '待补录', '待补录',
+    ];
+    expect(card12.back.legend.map((l) => l.label)).toEqual(Array.from({ length: 12 }, (_, i) => `${i + 1} 月`));
+    expect(card12.back.legend.map((l) => l.value)).toEqual(expectedLegend);
+
+    const countLegend = (value: string) => card12.back.legend.filter((l) => l.value === value).length;
+    expect(countLegend('已补录')).toBe(card12.metrics.recordedMonths);
+    expect(countLegend('已跳过')).toBe(card12.metrics.skippedMonths);
+    expect(countLegend('待补录')).toBe(card12.metrics.pendingMonths);
+    expect(
+      countLegend('已补录') + countLegend('已跳过') + countLegend('待补录') + countLegend('暗卡（不挂证据）'),
+    ).toBe(12);
+  });
+
+  it('keeps card-12 pendingMonths non-negative when dark memories exceed or miss 12-month slots', () => {
+    const data = createEmptyYearbook(2026);
+    for (let month = 1; month <= 10; month += 1) {
+      data.memories.push({
+        id: `dark-${month}`, month, datePrecision: 'month', text: '暗卡', linkedIds: [],
+        visibility: 'self', allowEvidenceLink: false, bystanderConsent: false, isDarkCard: true,
+      });
+    }
+    for (let i = 0; i < 5; i += 1) {
+      data.memories.push({
+        id: `undated-dark-${i}`, datePrecision: 'season', text: '无月份暗卡', linkedIds: [],
+        visibility: 'self', allowEvidenceLink: true, bystanderConsent: false, isDarkCard: true,
+      });
+    }
+    const card12 = generateStoryCards(data).find((c) => c.number === 12)!;
+    expect(card12.metrics.darkCardCount).toBe(15);
+    expect(card12.metrics.recordedMonths).toBe(0);
+    expect(card12.metrics.skippedMonths).toBe(0);
+    expect(card12.metrics.pendingMonths).toBe(2);
+    expect(card12.metrics.pendingMonths).toBeGreaterThanOrEqual(0);
+    expect(card12.back.legend.filter((l) => l.value === '待补录')).toHaveLength(2);
   });
 
   it('degrades small denominators to real cases or awaiting input without Pass@1 or role labels', () => {
