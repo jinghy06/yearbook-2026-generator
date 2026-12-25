@@ -5,8 +5,8 @@
   "title": "2026 个人合订本",
   "timeZone": "Asia/Shanghai",
   "isFictionalDemo": false,
-  "createdAt": "2026-12-25T12:00:00+08:00",
-  "updatedAt": "2026-12-25T12:00:00+08:00",
+  "createdAt": "2026-12-31T23:59:59+08:00",
+  "updatedAt": "2026-12-31T23:59:59+08:00",
   "sources": [
     {
       "id": "src-bill",
