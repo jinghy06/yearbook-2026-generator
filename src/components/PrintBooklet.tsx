@@ -16,6 +16,8 @@ export const AUDIENCE_LABEL: Record<PrivacyLevel, string> = {
   public: '公网粗粒度版（仅比例与宽档）',
 };
 
+export const AUDIENCE_DEMO_NOTICE = '本文件展示虚构演示数据，非真实个人事实。';
+
 export default function PrintBooklet({ data, cards, audience, screenPreview }: PrintBookletProps) {
   const projected = useMemo(() => prepareCardsForAudienceWithMemories(data, cards, audience), [data, cards, audience]);
   const title = audience === 'self'
@@ -34,7 +36,7 @@ export default function PrintBooklet({ data, cards, audience, screenPreview }: P
           <p>受众版本：{AUDIENCE_LABEL[audience]}</p>
           <p>本册收录 {projected.length} 张双面卡（隐藏卡与未通过该隐私档位的卡已物理排除）。</p>
           {data.isFictionalDemo ? (
-            <p className="a5-notice">虚构演示数据：{data.demoNotice}</p>
+            <p className="a5-notice">虚构演示数据：{audience === 'self' ? data.demoNotice : AUDIENCE_DEMO_NOTICE}</p>
           ) : null}
         </div>
         {projected.map((card) => (

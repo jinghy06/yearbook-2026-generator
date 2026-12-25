@@ -3,7 +3,6 @@ import {
   downloadTextFile,
   exportProjectJson,
   prepareCardsForAudienceWithMemories,
-  privacyAllows,
   renderMarkdownExport,
   renderStandaloneHtml,
 } from '../lib/export';
@@ -66,13 +65,14 @@ export default function ExportCenter({
     }
   }, [pngCard, data, audience]);
 
+  const allowedCardIds = new Set(audienceCards.map((card) => card.id));
   const hiddenCount = allCards.filter((card) => {
     const rawOverride = data.cardOverrides.find((o) => o.cardId === card.id);
     return Boolean(rawOverride?.hidden);
   }).length;
   const filteredByPrivacy = allCards.filter((card) => {
     const rawOverride = data.cardOverrides.find((o) => o.cardId === card.id);
-    return !rawOverride?.hidden && !privacyAllows(card.privacy, audience);
+    return !rawOverride?.hidden && !allowedCardIds.has(card.id);
   }).length;
 
   const exportHtml = () => {
@@ -258,7 +258,7 @@ export default function ExportCenter({
             <tbody>
               {allCards.map((card) => {
                 const hidden = Boolean(data.cardOverrides.find((o) => o.cardId === card.id)?.hidden);
-                const allowed = !hidden && privacyAllows(card.privacy, audience);
+                const allowed = allowedCardIds.has(card.id);
                 return (
                   <tr key={card.id}>
                     <th scope="row">NO.{String(card.number).padStart(2, '0')} {card.title}</th>
