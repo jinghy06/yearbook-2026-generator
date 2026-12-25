@@ -1,5 +1,5 @@
 import type { CardLegendItem, PrivacyLevel, StoryCard, YearbookData } from '../types/yearbook';
-import { STORY_CARD_SPECS } from './cards';
+import { getMemoriesForAudience, isDarkMemory, memoryDateLabel, memoryTitleLabel, STORY_CARD_SPECS } from './cards';
 
 export function escapeHtml(value: string): string {
   return value
@@ -321,6 +321,11 @@ table.legend td{border-bottom:1px solid var(--rule);padding:5px 4px;vertical-ali
 details summary{cursor:pointer;font-weight:600;color:var(--green);margin-bottom:8px;}
 ul{padding-left:18px;margin:6px 0;}
 .footer-line{margin-top:56px;padding:24px 0 48px;border-top:2px solid var(--ink);font-size:12px;color:var(--muted);}
+.memory-details{margin:12px 0 16px;border-top:1px solid var(--ink);padding-top:10px;}
+.memory-details h4{margin:4px 0 10px;font-family:"Source Han Serif SC","Noto Serif CJK SC","Songti SC",serif;font-size:17px;}
+.memory-entry{border:1px dashed var(--rule);padding:10px 12px;margin-bottom:8px;background:#FAF7F0;}
+.memory-entry p{margin:4px 0;}
+.memory-meta{font-size:12px;color:var(--muted);}
 @media print{.story-card{break-inside:avoid;page-break-inside:avoid;}body{background:#fff;}}
 `;
 
@@ -329,7 +334,23 @@ function renderList(items: readonly string[]): string {
   return items.map((item) => `<li>${escapeHtml(item)}</li>`).join('');
 }
 
-function renderCardHtml(card: StoryCard, audience: PrivacyLevel): string {
+function renderMemoryDetailsHtml(memories: readonly ReturnType<typeof getMemoriesForAudience>[number][]): string {
+  if (memories.length === 0) return '';
+  const items = memories.map((m) => {
+    const darkNote = isDarkMemory(m) ? '（无痕暗卡，不挂任何证据）' : '';
+    const sensoryHtml = m.sensory?.trim() ? `<p><strong>感官线索：</strong>${escapeHtml(m.sensory)}</p>` : '';
+    const skippedNote = m.skipped ? '<p class="memory-meta">状态：本月已跳过/不答</p>' : '';
+    return `<div class="memory-entry">
+  <p><strong>${escapeHtml(memoryTitleLabel(m))}</strong>${darkNote}</p>
+  <p class="memory-meta">日期：${escapeHtml(memoryDateLabel(m))}</p>
+  <p>${escapeHtml(m.text)}</p>
+  ${sensoryHtml}${skippedNote}
+</div>`;
+  }).join('');
+  return `<section class="memory-details"><h4>月度补录明细</h4>${items}</section>`;
+}
+
+function renderCardHtml(card: StoryCard, audience: PrivacyLevel, data?: YearbookData): string {
   const legendRows = card.back.legend
     .map(
       (item) =>
@@ -340,6 +361,9 @@ function renderCardHtml(card: StoryCard, audience: PrivacyLevel): string {
     audience === 'self'
       ? card.evidenceIds.map((id) => escapeHtml(id)).join('、') || '无直接证据编号（纯补录或待补录）'
       : `${card.evidenceIds.length} 项证据（公开档省略内部编号）`;
+  const memoryHtml = card.number === 12 && data && audience !== 'public'
+    ? renderMemoryDetailsHtml(getMemoriesForAudience(data.memories, audience))
+    : '';
 
   return `<article class="story-card" id="${escapeHtml(card.id)}" data-status="${escapeHtml(card.status)}" data-privacy="${escapeHtml(card.privacy)}">
   <section class="card-front">
@@ -348,6 +372,7 @@ function renderCardHtml(card: StoryCard, audience: PrivacyLevel): string {
     <h3>${escapeHtml(card.title)}</h3>
     <p><strong>${escapeHtml(card.front.headline)}</strong></p>
     <p class="user-words">${escapeHtml(card.front.userText)}</p>
+    ${memoryHtml}
     <p class="visual-note">符号：${escapeHtml(card.front.symbol)} ｜ ${escapeHtml(card.front.visualNote)}</p>
   </section>
   <section class="card-back">
@@ -366,13 +391,27 @@ function renderCardHtml(card: StoryCard, audience: PrivacyLevel): string {
 </article>`;
 }
 
+export function prepareCardsForAudienceWithMemories(
+  data: YearbookData,
+  rawCards: readonly StoryCard[],
+  audience: PrivacyLevel,
+): StoryCard[] {
+  const projected = prepareCardsForAudience(rawCards, audience);
+  if (audience !== 'trusted' || projected.some((c) => c.number === 12)) return projected;
+  const hasTrustedMemories = getMemoriesForAudience(data.memories, 'trusted').length > 0;
+  const rawCard12 = rawCards.find((c) => c.number === 12);
+  if (!hasTrustedMemories || !rawCard12) return projected;
+  const shell = prepareCardsForAudience([{ ...rawCard12, privacy: 'trusted' }], 'trusted');
+  return [...projected, ...shell].sort((a, b) => a.number - b.number);
+}
+
 export function renderStandaloneHtml(input: {
   data: YearbookData;
   cards: readonly StoryCard[];
   audience?: PrivacyLevel;
 }): string {
   const audience = input.audience ?? 'self';
-  const cards = prepareCardsForAudience(input.cards, audience);
+  const cards = prepareCardsForAudienceWithMemories(input.data, input.cards, audience);
   const acts: Array<{ id: string; title: string }> = [];
   for (const card of cards) {
     if (!acts.some((a) => a.id === card.actId)) acts.push({ id: card.actId, title: card.actTitle });
@@ -380,7 +419,7 @@ export function renderStandaloneHtml(input: {
   const sections = acts
     .map((act) => {
       const inAct = cards.filter((c) => c.actId === act.id);
-      return `<section class="act"><h2>${escapeHtml(act.title)}</h2><div class="card-grid">${inAct.map((c) => renderCardHtml(c, audience)).join('\n')}</div></section>`;
+      return `<section class="act"><h2>${escapeHtml(act.title)}</h2><div class="card-grid">${inAct.map((c) => renderCardHtml(c, audience, input.data)).join('\n')}</div></section>`;
     })
     .join('\n');
 
@@ -427,7 +466,7 @@ export function renderMarkdownExport(input: {
   audience?: PrivacyLevel;
 }): string {
   const audience = input.audience ?? 'self';
-  const cards = prepareCardsForAudience(input.cards, audience);
+  const cards = prepareCardsForAudienceWithMemories(input.data, input.cards, audience);
   const safeTitle = audience === 'self'
     ? input.data.title
     : audience === 'public' ? `${input.data.year} 个人合订本 · 公开粗粒度版` : `${input.data.year} 个人合订本 · 指定朋友版`;
@@ -461,6 +500,20 @@ export function renderMarkdownExport(input: {
       '| --- | --- |',
       ...card.back.legend.map((item) => `| ${escapeMarkdown(item.label)} | ${escapeMarkdown(item.value)} |`),
       '',
+    );
+    if (card.number === 12 && audience !== 'public') {
+      const visibleMemories = getMemoriesForAudience(input.data.memories, audience);
+      if (visibleMemories.length > 0) {
+        lines.push('#### 月度补录明细', '');
+        for (const m of visibleMemories) {
+          const darkNote = isDarkMemory(m) ? ' · 无痕暗卡，不挂任何证据' : '';
+          const sensoryPart = m.sensory?.trim() ? `；感官：${escapeMarkdown(m.sensory)}` : '';
+          lines.push(`- **${escapeMarkdown(memoryTitleLabel(m))}**（${escapeMarkdown(memoryDateLabel(m))}${darkNote}）：${escapeMarkdown(m.text)}${sensoryPart}`);
+        }
+        lines.push('');
+      }
+    }
+    lines.push(
       `- 公式：${escapeMarkdown(card.back.formula)}`,
       `- 分母：${escapeMarkdown(card.back.denominatorNote)}`,
       `- 证据编号：${audience === 'self' ? card.evidenceIds.map(escapeMarkdown).join('、') || '无' : '按隐私档位省略内部编号'}`,
