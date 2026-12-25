@@ -1,1 +1,1 @@
-id,kind,amount,currency,tsAuth,tsPost,experienceStart,experienceEnd,localTz,merchant,category,essential,accountId,counterAccountId,orderId,refundOf,transferPairId,subscriptionId,itemId,projectId,reviewVerdict,unknownSource,evidenceIds,note
+id,kind,amount,currency,tsAuth,tsPost,experienceStart,experienceEnd,localTz,merchant,category,essential,accountId,counterAccountId,orderId,refundOf,transferPairId,subscriptionId,itemId,projectId,reviewVerdict,unknownSource,evidenceIds,note,city

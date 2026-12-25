@@ -2,11 +2,10 @@
 
 > **机器留痕，人来署名。**
 
-这是一个下载后即可在自己电脑上生成个人年终总结的本地网页工作台。它把年度账单、AI Agent 工作记录、Git / GitHub 记录和本人手动补录整理成 **4 幕 12 张双面票卡**：
+这是一个下载后即可在自己电脑上生成个人年终总结的本地网页应用。它把年度账单、AI Agent 工作记录、Git / GitHub 记录和本人手动补录整理成 **默认的 12 屏连续 H5 故事**，并保留工作台里的 **4 幕 12 张双面票卡**：
 
-- **正面**：几何符号、关键读数，以及由你修改或亲自写的一句话。
-- **背面**：图例、公式与分母、核心指标读数、数据覆盖、未接入来源、排除项、边界与证据编号。
-- **三种标签**：`原始记录`（机器直接统计）、`候选关联`（机器线索，未经确认不算定论）、`我的补录`（你写下的记忆与判断）。
+- **12 屏连续故事（默认主界面）**：封面、年初、日常仪式、那晚、普通一天、足迹、物品、Agent委托、翻车救场、留下与放下、私人记忆、署名。打开年结直接上滑翻屏，每屏可「改写这一句」，可放最多 3 张本地照片，一键下载离线故事 HTML。
+- **四幕双面票卡（工作台内）**：正面为几何符号、关键读数和本人一句话；背面为图例、公式与分母、核心指标、数据覆盖、未接入来源、排除项、边界与证据编号；标签分 `原始记录`、`候选关联`、`我的补录`。
 
 所有解析、计算、编辑和导出都在当前浏览器标签页的内存里完成：不上传数据、不调用外部 LLM、不加载远程字体或统计脚本，**不使用 `localStorage` / `IndexedDB` 等浏览器持久化存储**。刷新或关闭页面即清空内存，唯一正式的保存与恢复方式是**导出项目 JSON → 重新导入项目 JSON**。
 
@@ -60,48 +59,134 @@ npm run dev
 
 > - 请只在本人电脑上使用，不要把开发服务器或 `vite preview` 暴露到公网。
 > - 不要把本人的真实账单、Agent 日志或项目 JSON 放进 `public/` 目录：`public/` 下的所有文件会被 Vite 原样复制进 `dist/` 并提供公开下载。仓库自带的 `public/samples/` 全部是虚构数据，可以放心留在里面。
-> - 第一次启动看到的是**首页（Landing Page）**，不是已经载入数据的卡片工作台。首页下方的「四幕十二卡 · 票面预览目录」只是用虚构样本画出的静态预览，需要你点击入口按钮后才会真正进入工作台。
+> - 第一次启动看到的是**首页（Landing Page）**，不会预载数据。首页「翻一遍示例」「新建空白年结」「导入项目 JSON」三个入口都会直接进入 **12 屏连续故事**（新建空白时预置的工作台分区为「数据工作台」，方便之后点「数据 / 编辑工作台」直接导入 CSV）。首页底部折叠块「查看原四幕十二卡票面目录（工作台内仍可编辑）」只是静态票面标题预览。
+> - 想把本机账单、Agent 日志和 Git 记录整理成可导入 JSON 时，可把 [`public/agent-yearbook-prompt.md`](public/agent-yearbook-prompt.md) 里的指令复制给自己的 Agent 使用（详见 [4. 样例文件清单](#4-样例文件清单)）。
 
 ---
 
 ## 2. 界面地图与从导入到导出的完整流程
 
-### 2.1 首页、左侧主导航与顶栏
+### 2.1 首页与三种互斥视图
 
 首页有三个入口卡片：
 
 | 入口卡片标题 | 操作控件与按钮（原文） | 结果 |
 |---|---|---|
-| **加载虚构演示年结** | 按钮「**加载虚构演示进入工作台**」 | 载入 `createFictionalSampleYearbook()`，进入工作台「四幕十二卡目录」 |
-| **新建空白年结** | 数字输入框「统计年份」（默认 `2026`，范围 1900–2200 整数）+ 按钮「**新建空白年结**」 | 调用 `createEmptyYearbook(年份)` 创建空白真实年结（`isFictionalDemo: false`），进入「数据工作台」 |
-| **导入项目 JSON** | 文件选择框标签「选择本地项目 JSON 文件（仅本地读取）」 | 本地读取并严格校验项目 JSON，整份恢复后进入「四幕十二卡目录」 |
+| **翻一遍示例**（标签 `01 · 先看故事`） | 按钮「**加载虚构演示进入工作台（先看故事）**」 | 载入 `createFictionalSampleYearbook()`，直接进入 **12 屏连续故事** |
+| **新建空白年结**（标签 `02 · 从零开始`） | 数字输入框「统计年份」（默认 `2026`，范围 1900–2200 整数）+ 按钮「**新建空白年结**」 | 调用 `createEmptyYearbook(年份)` 创建空白真实年结（`isFictionalDemo: false`），直接进入 **12 屏连续故事**（记忆的工作台分区为 `data`，点「数据 / 编辑工作台」会直达数据工作台） |
+| **导入项目 JSON**（标签 `03 · 接着上次`） | 文件选择框标签「选择本地项目 JSON 文件（仅本地读取）」 | 本地读取并严格校验项目 JSON，整份恢复后直接进入 **12 屏连续故事**（记忆的工作台分区为 `catalog`） |
 
-如果已经进入过工作台，点顶栏「**返回首页 / 切换数据源**」回到首页时，内存中的数据与未导出修改仍然保留；首页会出现恢复横幅和「**继续当前年结**」按钮。若存在未导出修改，横幅会提示“你有一份尚未导出的内存年结，修改仍保留”。
+应用同一时刻只显示三种互斥视图之一：**首页**、**12 屏连续故事**（`viewMode: 'story'`，默认）、**数据/编辑工作台**（`viewMode: 'workbench'`）。
 
-进入工作台后，界面由左侧五个主导航按钮和顶栏组成：
+- 从故事进入工作台：点故事顶栏「**数据 / 编辑工作台**」（窄屏显示「工作台」），或第 12 屏底部的「数据工作台」「导出中心」按钮。进入后故事界面整体隐藏。
+- 从工作台回到故事：点工作台顶栏「**返回 12 屏故事**」或左侧主导航第一项「**← 12 屏连续故事**」（提示文案“回到默认上滑呈现”）。
+- 回到首页：点工作台顶栏「**返回首页 / 切换数据源**」。内存中的数据与未导出修改仍然保留；首页会出现恢复横幅和「**继续当前年结**」按钮（回到你刚才所在的故事或工作台视图），若有未导出修改则提示“有一份尚未导出的内存年结，修改仍保留。”
+
+进入数据/编辑工作台后，界面由左侧主导航（「← 12 屏连续故事」+ 五个分区按钮）和顶栏组成：
 
 | 区域 | 按钮或标识（原文） | 功能 |
 |---|---|---|
+| 左侧主导航 | `← 12 屏连续故事` | 返回默认 12 屏故事视图（保留全部数据与未导出修改） |
 | 左侧主导航 | `四幕十二卡目录` | 按四幕浏览 12 张卡的就绪状态、隐私档位和隐藏状态；可直接隐藏 / 恢复卡片或点「编辑双面卡」进入编辑 |
 | 左侧主导航 | `卡片预览与编辑` | 翻看正背面、键盘左右键切卡；右侧编辑本人正文、隐私档位、隐藏状态或重置覆盖 |
 | 左侧主导航 | `数据工作台` | 改标题 / 年份 / 时区与归因参数；导入项目 JSON（整体覆盖）或三类 CSV（增量合并）；查看来源覆盖统计 |
 | 左侧主导航 | `手动补录与认领` | 四个子分区：十二个月记忆与暗卡、项目六态认领、跨源候选确认、小钱复议判词 |
-| 左侧主导航 | `导出中心` | 选导出受众；导出 HTML、Markdown、项目 JSON、单卡 1080×1920 PNG、A5 打印 / PDF 与屏幕预览；看逐卡隐私检查表 |
+| 左侧主导航 | `导出中心` | 选导出受众；导出 12 屏故事 HTML、卡片 HTML、Markdown、项目 JSON、单卡 1080×1920 PNG、A5 打印 / PDF 与屏幕预览；看逐卡隐私检查表 |
+| 顶栏右侧按钮 | 「**返回 12 屏故事**」 | 与左侧「← 12 屏连续故事」相同 |
 | 顶栏右侧按钮 | 「**导出项目 JSON 备份**」 | 立即下载 `${year}-yearbook-project.json`，并把当前未导出标记清为已保存 |
 | 顶栏右侧按钮 | 「**返回首页 / 切换数据源**」 | 返回首页但保留当前内存会话（可用「继续当前年结」回来） |
 | 顶栏状态胶囊 | `仅内存处理 · 刷新即清空` | 固定提示，提醒数据不写入浏览器存储 |
-| 顶栏状态胶囊 | `● 有未导出修改` / `○ 当前已保存或未修改` | 即内部 `dirty` 标记；编辑数据、CSV 新增合并或补录保存后变为 `●` |
+| 顶栏状态胶囊 | `● 有未导出修改` / `○ 当前已保存或未修改` | 即内部 `dirty` 标记；编辑数据、CSV 新增合并、补录保存、故事改写或换照片后变为 `●` |
 
-### 2.2 第一步：选择起点
+### 2.2 默认主界面：12 屏连续故事（上滑、改写、照片与故事导出）
+
+故事视图顶部常驻一条细顶栏：左侧显示「年度故事」、年份，演示数据另有红框「**虚构演示**」印章；右侧是三个快捷按钮：
+
+| 顶栏按钮（原文） | 窄屏文字 | 作用 |
+|---|---|---|
+| `照片 0/3`（数字随已选照片变为 `1/3`–`3/3`） | 同左 | 展开 / 收起「本地照片 · 最多 3 张」面板 |
+| `下载故事 HTML` | `下载 HTML` | 固定按 `self` 受众下载 `${year}-story-12screens-self.html`（离线单文件 12 屏 H5），并提示“12 屏故事 HTML 已生成并下载，断网双击即可打开。” |
+| `数据 / 编辑工作台` | `工作台` | 进入工作台当前记忆分区（见 2.1） |
+
+故事正文不含左侧边栏和卡片正背面，全屏一屏接一屏排列。
+
+#### 固定 12 屏顺序与缺数替代
+
+`buildStoryScenes` 永远按下面的固定顺序生成 12 屏（`sceneId` 即 `StorySceneKey`，写 `storyOverrides`、`storyPhotos` 时用这些值）：
+
+| 屏号 | `sceneId` | 屏标题 | 内容来源与无数据时的留白替代 |
+|---|---|---|---|
+| 01 | `cover` | 封面 | 年份、已接入来源数与年度总起句；完全无记录也可正常显示 |
+| 02 | `beginning` | 年初 | 年内首笔非刚需消费（CNY、`essential: false`、非敏感品类/商户）、第一条非空人类 prompt、首个有效非 Bot 提交的日期锚点；缺哪个少哪个，三个都没有显示「年初的三个开头，还没在记录里出现。」 |
+| 03 | `ritual` | 日常仪式 | 记录最多的锚点品类次数与中位时段；没有则「日常仪式这一页留白。」 |
+| 04 | `night` | 那晚 | 取年内**最晚一条**合格动作（非敏感 `purchase`、非 Bot 非 Agent 非 fork 提交、人类 prompt、明确 `allow`/`deny` 权限决策）。无候选时显示「夜里这一段，记录里是空白的。」；最晚记录本地小时在 `06:00–21:59`（白天）时显示「最晚的一条记录在白天，夜里留白。」；只有 `22:00`–`05:59` 才写「那晚 … 还在提交代码 / 和 Agent 说话 / 确认 Agent 的操作 / 有一笔消费记录」，并注明“只记这一刻有动作，不往后推断”，**绝不写“还没睡”或推断失眠**。退款、互转、还款、`tool_result`、`system_reminder`、sidechain、Bot/Agent 提交和 `permissionMode` 快照都不算夜间动作；医院/药房/心理/约会等敏感语境不计入 |
+| 05 | `ordinary-day` | 普通一天 | 取第 11 卡首个候选日期，并排当日日常开销笔数、人类对话轮次、提交数和时段；无候选日显示「普通的一天还没被完整记下。」 |
+| 06 | `footprint` | 足迹 | **优先 `Transaction.city` 与可见记忆的 `memories[].city`**（按出现次数取最高城市）；没有城市字段时**回退到最常去的非敏感消费商户**（`self` 显示商户名，`trusted` 只显示品类，`public` 不展开）；两者都没有显示「足迹这一页留白。」（“没有城市或商户字段，不猜位置”），**绝不从商户名、IP 或区号猜城市** |
+| 07 | `objects` | 物品 | 耐用品买入/修补/退货/转手节点与本人勾选的四选判词；无登记显示「物品这一页留白。」 |
+| 08 | `delegation` | Agent委托 | 人类轮次、明确批准/拒绝次数、连续调用中位数、compact 次数；无记录显示「Agent 委托这一页留白。」 |
+| 09 | `rescue` | 翻车救场 | 工具失败数与救回验证通过的任务数（分母为曾失败且可验证任务）；样本不足时不硬算救场率 |
+| 10 | `keep-release` | 留下与放下 | 项目六态计数（放下/冬眠/长跑等）与本人标注的项目名；无项目和留存数据时显示「留下与放下这一页留白。」 |
+| 11 | `memory` | 私人记忆 | `self` 取月份最晚的一条非跳过非空记忆正文（可用第 11 屏改写覆盖标题）；`trusted` 只取通过同意的记忆；`public` 固定显示「有些页只留给自己。」与补录月份覆盖宽档，不出正文 |
+| 12 | `signature` | 署名 | 固定「机器留痕，人来署名。」与版本标签；底部另有「数据工作台」「导出中心」快捷按钮 |
+
+#### 上滑翻屏与跳屏
+
+- **上滑 / 滚轮 / 触控板滚动**：在故事区域直接向上滑动（或向下滚动滚轮前往下一屏），容器 `overflow-y: auto` 配 `scroll-snap-type: y proximity` 纵向吸附对齐每一屏。第 1–11 屏底部提示「**继续上滑，慢慢翻**」，第 12 屏底部提示「**机器留痕，人来署名**」。
+- **桌面右侧进度轨**：显示当前 `01 / 12` 读数、12 个屏号圆点按钮（无障碍标签 `跳到第 N 屏：<标题>`），以及 `↑`（`aria-label="上一屏"`）和 `↓`（`aria-label="下一屏"`）步进按钮；顶部还有 2px 进度条。
+- **窄屏（移动端）底部翻页条**：右侧进度轨隐藏，改为底部「**上一屏**」+ 屏号下拉框（选项形如 `01 / 12 · 封面`）+「**下一屏**」。
+- 点击跳转采用平滑滚动；系统开启「减弱动态效果」（`prefers-reduced-motion: reduce`）时自动改为即时跳转。
+
+#### 逐屏改写（只改故事标题，不改原始数据）
+
+1. 在任意一屏底部点「**改写这一句**」（展开后按钮文字变为「收起改写」）。
+2. 在文本框「**第 N 屏主文案（留一句你自己的话）**」里输入你的话（`maxLength=120`，提示“仅自己可见的私享改写 · X / 120 字 · 不改动原始记录”）。
+3. 点「**保存改写**」（去空格后为空时禁用）：连续空白会被压成单个空格、首尾 trim 后截到 120 字，写入 `storyOverrides: [{ sceneId, text }]`（按 12 屏固定顺序排序，同屏只保留最新一条）。保存后该屏出现「**本人改写**」标签，内部 `dirty` 标记变为 `true`（进入数据/编辑工作台后顶栏显示 `● 有未导出修改`）。
+4. 其他按钮：已改写的屏会出现「**恢复默认文案**」（删除该屏覆盖并提示“第 N 屏已恢复默认主文案”）；「**取消**」或按 `Esc` 直接收起不保存，关闭后焦点回到该屏「改写这一句」按钮。
+5. **作用范围**：`storyOverrides` **只在 `self` 私享版生效**（应用内故事预览固定为 `self`，所以永远能看到自己的改写）；导出 `trusted` / `public` 故事 HTML 时会忽略它，改用按受众粗化后的默认标题。它**不会改动**原始记录，也**不影响**四幕卡片上的 `cardOverrides[].userText`——卡片那句话仍在「卡片预览与编辑」里改。
+
+#### 本地照片（最多 3 张、本地重编码）
+
+- 顶栏点「**照片 0/3**」打开面板（再点同一按钮或面板右上角「**收起照片面板**」收起），三个固定槽位分别是：
+  - 「**封面照片**」→ 放在第 01 屏（`sceneId: "cover"`）；
+  - 「**足迹照片**」→ 放在第 06 屏（`sceneId: "footprint"`）；
+  - 「**私人记忆照片**」→ 放在第 11 屏（`sceneId: "memory"`）。
+- 每个槽位的文件选择框只接受 `image/jpeg,image/png,image/webp`，标签为「选择封面照片」/「替换封面照片」（其他槽位同理）；选好立即在本地 Canvas 重编码为 **JPEG base64**（`data:image/jpeg;base64,...`）：
+  - 原图最长边压到 **1600px** 以内、JPEG 质量 `0.86`；若结果超过 6,000,000 字符，自动再降到 1200px / 质量 `0.72`；
+  - 原文件超过 **25MB** 直接报错“照片原文件过大（超过 25MB），请先压缩后再选择。”；
+  - 重编码过程会**剥离 EXIF 拍摄时间、定位等元数据**，全程不联网；未选照片的位置显示手绘小图形。
+- 每个已选槽位有「**移除封面照片**」等移除按钮，槽位之间互不占位（每个槽位 1 张，合计最多 3 张）。替换或移除会标 `dirty`；面板底部按钮「**导出项目 JSON 备份（含改写与照片）**」可立即下载完整项目 JSON 并把 `dirty` 清为已保存状态（回到工作台可见 `○`）。
+- **手写 / Agent 生成 JSON 时注意**：JSON schema 的 `storyPhotos[].src` 只接受 `data:image/png;base64,...` 或 `data:image/jpeg;base64,...` 两种前缀（**不接受** `data:image/webp`、外链 `https://...`、本地路径或 SVG），数组最多 3 项且 `id` 唯一。通过界面选择 WebP 照片没问题，因为界面已转成 JPEG。
+
+#### 故事 HTML 导出（与旧导出的关系）
+
+故事有两种 HTML，别混淆：
+
+| 入口与按钮 | 文件名 | 受众规则 |
+|---|---|---|
+| 故事顶栏「**下载故事 HTML**」（窄屏「下载 HTML」） | `${year}-story-12screens-self.html` | **固定 `self`**，含本人 `storyOverrides` 改写与照片（如有 `caption` 也显示） |
+| 工作台「导出中心」→「**12 屏故事 HTML**」面板 → 按钮「**导出 12 屏故事 HTML**」（位于导出受众面板正下方） | `${year}-story-12screens-${audience}.html`（如 `2026-story-12screens-public.html`） | 按上方「第一步：选择导出受众」所选档位重建 12 屏（规则见下表） |
+
+故事 HTML 的共同特性：单文件自包含内联 CSS、**无 `<script>`**、纵向 `scroll-snap` 排版（`public` 同样保持固定 12 屏与顺序），带 CSP `default-src 'none'; style-src 'unsafe-inline'; img-src data:; object-src 'none'; base-uri 'none'; form-action 'none'` 和 `<meta name="referrer" content="no-referrer">`，断网双击即可打开，内嵌照片为 `data:` URL 无需联网。
+
+| 内容 | 故事 `self` | 故事 `trusted` | 故事 `public` |
+|---|---|---|---|
+| `storyOverrides` 本人改写 | **采用**（非空白改写替换主标题） | 忽略，用 `trusted` 默认粗化标题 | 忽略，用 `public` 默认粗化标题 |
+| `storyPhotos` 照片 | 显示，附 `caption` 图注 | **保留照片**（img-src data: 内嵌），但不输出 `caption`（alt 固定为“年度故事照片”） | **全部剥离** |
+| 数字、日期、地点、记忆原文 | 精确值（夜间精确到 `HH:mm`、含非敏感商户名、记忆正文） | 粗化（月份、时段宽区间、品类替代商户、宽档计数，记忆只取 `trusted` 合格项） | 最保守（季度、宽档计数、只报城市座数不报名字、记忆屏只出聚合宽档） |
+| 是否受卡片 `hidden` / `privacy` 影响 | **不受**：固定输出 12 屏，隐藏某张四幕卡不会删掉对应故事屏 | 同左 | 同左 |
+
+原有四幕卡片的 5 种导出（卡片独立 HTML、Markdown、项目 JSON、单卡 PNG、A5 打印/PDF）全部保留在「导出中心」，与 12 屏故事 HTML 互不替代。项目 JSON 完整备份会原样保存 `storyPhotos`、`storyOverrides`、四幕卡 `cardOverrides` 和全部原始数据，不受受众影响。
+
+### 2.3 第一步：选择起点
 
 #### A. 先体验：加载虚构演示
 
-- 在首页点「**加载虚构演示进入工作台**」。
-- 或点「导入项目 JSON」入口的文件选择框，选择仓库里的 [`public/samples/yearbook-demo.json`](public/samples/yearbook-demo.json)。它与代码里的 `createFictionalSampleYearbook()` 同源。
-- 进入后页面顶部会出现红框「**虚构演示数据**」横幅，导出的 HTML、Markdown、PNG 和 A5 封面也都会自动带上“虚构演示”标注。
-- 当前演示包含：112 笔交易、303 条 Agent 事件、132 条 Git 提交、3 个订阅、2 件耐用品、6 个项目、12 条月度补录槽位（**9 个月已补录 + 3 月与 9 月两张 `self` 暗卡 + 6 月 1 个月跳过**）、9 条跨源关联和 12 条卡片正文覆盖（`card-01`–`card-12` 各一条 `userText`）。
+- 在首页点「**加载虚构演示进入工作台（先看故事）**」，直接进入 12 屏故事。
+- 或在首页/工作台导入 [`public/samples/yearbook-demo.json`](public/samples/yearbook-demo.json)。它与代码里的 `createFictionalSampleYearbook()` 同源，导入后同样进入 12 屏故事。
+- 故事顶栏年份旁会出现「**虚构演示**」印章；进入数据/编辑工作台时顶部还有「**虚构演示数据**」横幅。导出的 HTML、Markdown、PNG、故事 HTML 和 A5 封面都会自动带上虚构演示标注。
+- 当前演示包含：112 笔交易、303 条 Agent 事件、132 条 Git 提交、3 个订阅、2 件耐用品、6 个项目、12 条月度补录槽位（**9 个月已补录 + 3 月与 9 月两张 `self` 暗卡 + 6 月 1 个月跳过**）、9 条跨源关联、12 条卡片正文覆盖（`card-01`–`card-12` 各一条 `userText`），以及空的 `storyPhotos: []` 和 `storyOverrides: []`（故事主标题默认未改写，可在界面直接体验改写）。
 - 演示刻意**未接入 `github_api`**（`gitPullRequests` 为 `[]`，该来源 `connected: false`），用来展示卡片背面的“未接入来源”与数据缺口。实测十二卡状态为：**11 张 `ready`（证据就绪）+ 第 09 卡 `degraded_cases`（徽标显示「样本不足」）**；第 09 卡正面读数明确写出“PR 数据未接入（PR 四桶待补录）”，不是生成失败。
-- 演示 JSON 的 12 条覆盖都没有写 `privacy`，因此演示十二卡**默认全部是 `privacy: self`（私享）**。在「导出中心」直接选 `trusted` 或 `public` 时，普通卡片默认不会放行（详见 [2.6 导出中心](#26-第五步导出中心保存恢复受众投影与-5-种成品)）。
+- 演示 JSON 的 12 条覆盖都没有写 `privacy`，因此演示十二卡**默认全部是 `privacy: self`（私享）**。在「导出中心」直接选 `trusted` 或 `public` 时，普通卡片默认不会放行（详见 [2.7 导出中心](#27-第五步导出中心保存恢复受众投影与-6-种成品)；12 屏故事 HTML 不受卡片 `privacy` 限制，见 [2.2](#22-默认主界面12-屏连续故事上滑改写照片与故事导出)）。
 
 #### B. 正式使用：导入项目 JSON 或三类 CSV
 
@@ -109,8 +194,9 @@ npm run dev
 
 - 入口一（首页）：「导入项目 JSON」卡片中的文件选择框「选择本地项目 JSON 文件（仅本地读取）」。
 - 入口二（工作台）：左侧「数据工作台」→「导入项目 JSON（整体覆盖）」面板 → 文件选择框「选择项目 JSON 文件（覆盖当前年结）」。
-- 行为：先经 `importYearbookJson` 做完整 schema 校验，再整体替换当前内存里的全部数据与 `cardOverrides`（不是追加合并），导入后默认回到「四幕十二卡目录」。
-- **当前有未导出修改（`dirty = true`）时**：不会立刻覆盖，而是弹出原生模态确认框（见 [2.7 原生确认弹窗](#27-未导出修改保护与原生确认框)）。
+- 行为：先经 `importYearbookJson` 做完整 schema 校验，再整体替换当前内存里的全部数据与 `cardOverrides`（不是追加合并；文件里若有 `storyPhotos` / `storyOverrides` 也一并恢复），导入后直接进入 **12 屏连续故事**（记忆的工作台分区为「四幕十二卡目录」）。
+- **旧 JSON 兼容**：升级前导出的项目 JSON（没有 `storyPhotos`、`storyOverrides` 或 `city` 字段）可以直接导入——这三者都是可选字段，缺省时故事按无照片、无改写处理（代码里用 `data.storyPhotos ?? []`、`data.storyOverrides ?? []` 读取），不需要手工补键。反过来，新版工厂生成的样例 JSON 会显式带上 `storyPhotos: []` 和 `storyOverrides: []`。可选字段若不想填请直接省略键，**不要写 `null`**。
+- **当前有未导出修改（`dirty = true`）时**：不会立刻覆盖，而是弹出原生模态确认框（见 [2.8 原生确认弹窗](#28-未导出修改保护与原生确认框)）。
 - **校验失败时**：原有数据不变。首页显示红框「导入未完成」，工作台显示红框「操作未完成」（含「关闭提示」按钮），列出中文错误原因；文件输入框会自动重置，修好文件后可直接重选同一个文件。
 
 **路径 2：导入三类 CSV（增量追加合并）**
@@ -125,17 +211,18 @@ npm run dev
 
 每张 CSV 面板都包含：
 
-1. 「**下载空表头模板 CSV**」按钮：直接下载只含首行表头的 `transactions.csv` / `agent-events.csv` / `commits.csv`（列名与仓库 `templates/` 下的空模板一致；浏览器重复下载可能自动改名加 `(1)`，不影响表头）。也可展开「查看完整列名与格式规范」在页面上核对必需列和全部支持列。
-2. 文件选择框（只接受 `.csv`）：选好后文件内容先读入该面板的草稿文本框，**此时还没有合并进数据**。
+1. 「**下载空表头模板 CSV**」按钮：直接下载只含首行表头的 `transactions.csv` / `agent-events.csv` / `commits.csv`（列名为 `CSV_FORMAT_SPECS` 完整表头：交易 **25 列**（末列含可选 `city`）、Agent **29 列**、Git **17 列**，与仓库 `templates/` 下的空模板一致；浏览器重复下载可能自动改名加 `(1)`，不影响表头）。也可展开「查看完整列名与格式规范」在页面上核对必需列和全部支持列。
+2. 文件选择框标签「选择交易账单 CSV文件」等（只接受 `.csv`）：选好后文件内容先读入该面板的草稿文本框，**此时还没有合并进数据**。
 3. 文本框「或直接粘贴 CSV 文本（已选 …）」：你也可以不选文件，直接把 CSV 文本粘贴进来。
-4. 「**解析并合并 …**」按钮：点击后才真正解析、校验并合并。面板下方会出现导入报告（成功为 `role="status"`，失败为 `role="alert"`）。
+4. 「**解析并合并 交易账单 CSV**」等按钮：点击后才真正解析、校验并合并。面板下方会出现导入报告（成功为 `role="status"`，失败为 `role="alert"`）。
+5. `transactions.csv` 的可选列 `city`：表头里加上 `city` 并在单元格填城市名（如 `苏州`）即可导入到 `Transaction.city` 供故事第 06 屏「足迹」优先使用；省略整列（如仓库自带的 `transactions.csv` 样例，24 列表头）也完全合法。
 
 **正式使用时的演示隔离铁律（重要）**：如果当前 `data.isFictionalDemo === true`（即你正坐在虚构演示里），系统会**禁止把 CSV 合并进虚构数据**：面板顶部出现警告「当前是虚构演示年结，已阻止把真实 CSV 混入虚构记录。」，三个「解析并合并 …」按钮全部处于禁用状态，即使绕过禁用点击，底层函数也会再次拦截并返回 `path: demo` 的错误。必须先显式点击警告框里的按钮：
 
 - 「**清除演示并转为真实年结（清空虚构记录）**」（在「数据工作台」的黄色警告框中）。
 - 如果你当前在「四幕十二卡目录」，演示横幅里也有一个跳转按钮「**去清除演示并准备导入真实数据**」，点它会带你到「数据工作台」再点上面的清除按钮。
 
-清除后的结果：保留当前 `year` 和 `timeZone`，清空全部虚构交易、Agent 事件、提交、订阅、物品、项目、记忆、关联、证据与卡片覆盖，五个来源恢复 `connected: false`，标题重置为 `${year} 个人合订本`，`isFictionalDemo` 变为 `false`，停留当前分区并显示提示「已清除全部虚构演示记录并转为空白真实年结……现在可以导入你的真实 CSV」。如果你在演示上已有未导出的修改（例如刚改过卡片正文），点击清除按钮会先弹出原生确认框让你先备份。
+清除后的结果：保留当前 `year` 和 `timeZone`，清空全部虚构交易、Agent 事件、提交、订阅、物品、项目、记忆、关联、证据、卡片覆盖，以及 `storyPhotos` 和 `storyOverrides`（重置为 `[]`），五个来源恢复 `connected: false`，标题重置为 `${year} 个人合订本`，`isFictionalDemo` 变为 `false`，停留当前工作台分区并显示提示「已清除全部虚构演示记录并转为空白真实年结，现在可以导入你的真实 CSV」。如果你在演示上已有未导出的修改（例如刚改过故事文案或照片），点击清除按钮会先弹出原生确认框让你先备份。
 
 **CSV 合并的具体语义（`mergeCsvIntoData`）**：
 
@@ -161,10 +248,10 @@ npm run dev
 #### C. 从零开始：空白手动填写
 
 - 在首页「新建空白年结」里确认或修改「统计年份」（默认 2026），点击「**新建空白年结**」；或导入 [`public/samples/yearbook-blank.json`](public/samples/yearbook-blank.json)。
-- `yearbook-blank.json` 的 `schemaVersion` 为 `1`、`isFictionalDemo` 为 `false`，`sources` 为 5 项 `connected: false` 的来源说明，其余 **11 个数据数组全部为 `[]`**，`settings` 完整。导入后 12 张卡全部生成且均为 `awaiting_input`（徽标「待补录」）。
-- 不需要任何账单或代码记录也能做年报：直接在「手动补录与认领」里写 12 个月的记忆、登记项目、添加手动关联，再到「卡片预览与编辑」给每张卡写一句你自己的话即可。未填写的月份在卡片背面显示斜线「待补录」，不会画成零分或低谷。
+- `yearbook-blank.json` 的 `schemaVersion` 为 `1`、`isFictionalDemo` 为 `false`，`sources` 为 5 项 `connected: false` 的来源说明，其余 **13 个数组字段全部为 `[]`**（含 `storyPhotos`、`storyOverrides`），`settings` 完整。导入后进入 12 屏故事（多屏显示留白文案，第 04 屏为「夜里这一段，记录里是空白的。」，第 06 屏为「足迹这一页留白。」），四幕 12 张卡也全部生成且均为 `awaiting_input`（徽标「待补录」）。
+- 不需要任何账单或代码记录也能做年报：直接在「手动补录与认领」里写 12 个月的记忆、登记项目、添加手动关联，在故事各屏点「改写这一句」，或在「卡片预览与编辑」给每张卡写一句你自己的话即可。未填写的月份在卡片背面显示斜线「待补录」，不会画成零分或低谷。
 
-### 2.3 第二步：数据工作台的设置与来源核对
+### 2.4 第二步：数据工作台的设置与来源核对
 
 在「数据工作台」上方两栏里可以完成基本设置与参数核对：
 
@@ -182,7 +269,7 @@ npm run dev
 
 退款、严格双腿转账配对、归因四桶和分母公式见 [5.7 退款与严格双腿转账规则](#57-退款严格双腿转账配对与对账口径) 与 [5.5](#55-agent-eventscsv-逐列说明29-列)–[5.6](#56-commitscsv-逐列说明17-列)。
 
-### 2.4 第三步：手动补录与认领（四个子分区）
+### 2.5 第三步：手动补录与认领（四个子分区）
 
 左侧主导航点「**手动补录与认领**」，上方有四个子分区按钮（括号里的数字是动态计数）：
 
@@ -274,7 +361,7 @@ npm run dev
 
 在「按商户、品类或交易 ID 筛选」框输入关键词，下方列出匹配的消费/手续费（或已被打词的交易，最多显示前 60 条）。每条右侧下拉框「复议判词」可选：`未判词`、`真浪费`、`买了安心`、`交了学费`、`说不清`。只有**你亲手选择**的判词才进入第 04 卡复议计数；工具绝不预填“冲动消费”。
 
-### 2.5 第四步：卡片预览与编辑十二张卡
+### 2.6 第四步：卡片预览与编辑十二张卡
 
 十二张卡固定分为四幕（`StoryCard` 里的 `actId` / `actTitle`）：
 
@@ -309,7 +396,7 @@ npm run dev
   - 按钮「**重置覆盖（恢复默认正文/隐私/显示）**」：删除该卡在 `cardOverrides` 中的覆盖项，恢复默认正文、`self` 隐私和显示状态（没有覆盖项时按钮禁用）。
   - 按钮「**去导出中心导出此卡 →**」：切换到「导出中心」，PNG 选择框默认定位到当前这张卡（前提是该卡在当前受众下放行）。
 
-### 2.6 第五步：导出中心（保存恢复、受众投影与 5 种成品）
+### 2.7 第五步：导出中心（保存恢复、受众投影与 6 种成品）
 
 左侧主导航点「**导出中心**」。所有导出都在本地内存中生成 `Blob` 后触发浏览器下载，不向任何服务器发送内容。
 
@@ -336,12 +423,13 @@ npm run dev
 - **第 12 卡的 `trusted` 记忆壳补入**：选 `trusted` 受众时，即使第 12 卡本身 `privacy` 是 `self`（按普通规则会被拦掉），只要第 12 卡**未被隐藏**、且 `getMemoriesForAudience(memories, "trusted")` 至少有 1 条合格记忆，系统就会额外补入一张第 12 卡的 `trusted` 白名单外壳，让「月度补录明细」能随 HTML、Markdown、PNG 和 A5 一起导出（PNG 下拉框里也会出现 `NO.12 · 补录与无痕卡`）。`public` 受众不做这个补入。
 - **演示默认值的实际结果（已实测）**：`yearbook-demo.json` 十二卡全是 `self` 隐私，但含 9 条符合 trusted 条件的记忆。因此在导出中心对演示默认选 `trusted` 时会放行 **1 张卡（第 12 卡壳）+ 9 条月度记忆**；直接选 `public` 时普通卡为 **0 张**（页面提示当前受众下没有已放行卡片）。想导出某张演示卡到 `trusted` / `public`，先去「卡片预览与编辑」把该卡隐私档位改为 `trusted` 或 `public`。
 
-#### 第 2 步：五种导出成品与文件名
+#### 第 2 步：六种导出成品与文件名
 
 | 成品卡片标题 | 按钮原文与下载文件名 | 内容与月度补录行为 |
 |---|---|---|
-| `项目 JSON（完整备份）`（也见顶栏） | 顶栏按钮「**导出项目 JSON 备份**」；导出中心按钮「**导出项目 JSON 并标记已保存**」。文件名均为 **`{year}-yearbook-project.json`**（如 `2026-yearbook-project.json`） | 完整导出当前 `YearbookData`（含全部原始记录、未隐藏与隐藏的覆盖 `cardOverrides`、全部补录与暗卡、内部证据），**不受受众选择限制**。导出后清除 `dirty`（顶栏状态变 `○ 当前已保存或未修改`），是刷新前唯一完整的存档手段 |
-| `独立离线 HTML` | 「**导出独立 HTML**」→ **`{year}-yearbook-{audience}.html`**（如 `2026-yearbook-self.html`） | 单文件自包含内联样式、无脚本、带严格 CSP（`default-src 'none'`，禁止外链脚本/图片/表单/基础 URL，`Referrer-Policy: no-referrer`），断网双击可开。按受众投影卡片；第 12 卡在 `self` 和 `trusted` 下附带过滤后的「月度补录明细」（标题、日期标签、正文、感官线索、暗卡/跳过说明），`public` 下不附明细 |
+| `12 屏故事 HTML`（独立面板，在受众面板下方） | 「**导出 12 屏故事 HTML**」→ **`{year}-story-12screens-{audience}.html`**（如 `2026-story-12screens-self.html`） | 由 `renderStoryHtml({ data, audience })` 固定生成 12 屏离线 H5（无脚本、内联 CSS、CSP `img-src data:` 允许内嵌照片）。`self` 含 `storyOverrides` 改写、照片与图注及第 11 屏记忆句；`trusted` 不含 `storyOverrides` 与图注，但保留照片、第 11 屏只用合格 trusted 记忆；`public` 剥离照片与改写，第 11 屏只出宽档。**固定 12 屏，不受卡片 `hidden`/`privacy` 影响**（详见 2.2） |
+| `项目 JSON（完整备份）`（也见顶栏） | 顶栏按钮「**导出项目 JSON 备份**」；导出中心按钮「**导出项目 JSON 并标记已保存**」。文件名均为 **`{year}-yearbook-project.json`**（如 `2026-yearbook-project.json`） | 完整导出当前 `YearbookData`（含全部原始记录、未隐藏与隐藏的覆盖 `cardOverrides`、`storyPhotos`、`storyOverrides`、全部补录与暗卡、内部证据），**不受受众选择限制**。导出后清除 `dirty`（顶栏状态变 `○ 当前已保存或未修改`），是刷新前唯一完整的存档手段 |
+| `独立离线 HTML`（四幕卡片版） | 「**导出独立 HTML**」→ **`{year}-yearbook-{audience}.html`**（如 `2026-yearbook-self.html`） | 单文件自包含内联样式、无脚本、带严格 CSP（`default-src 'none'`，禁止外链脚本/图片/表单/基础 URL，`Referrer-Policy: no-referrer`），断网双击可开。按受众投影卡片（排除 `hidden` 与低 `privacy` 卡片）；第 12 卡在 `self` 和 `trusted` 下附带过滤后的「月度补录明细」（标题、日期标签、正文、感官线索、暗卡/跳过说明），`public` 下不附明细 |
 | `Markdown 年结` | 「**导出 Markdown**」→ **`{year}-yearbook-{audience}.md`** | 纯文本年结：标题、口号、演示声明（按受众处理）、各幕与卡片读数/图例表/公式/分母/覆盖/排除/边界；第 12 卡在 `self` 和 `trusted` 下有「月度补录明细」列表，`public` 下无明细。HTML 特殊符号和 Markdown 控制字符均转义，多行内联文本折成 ` / ` 连接 |
 | `当前卡 1080 × 1920 PNG`（页面下方独立面板） | 下拉框「选择要绘制为分享图的卡片」+ 按钮「**导出当前卡 1080×1920 PNG**」（绘制中显示「正在绘制 PNG…」并禁用）→ **`{year}-NO{两位数卡号}-1080x1920.png`**（如 `2026-NO12-1080x1920.png`） | 使用 Canvas 原生绘制（不是网页截图），经 `canvas.toBlob` 生成 PNG，不含 EXIF 等相机元数据，尺寸固定 1080×1920（9:16）。候选下拉框只列**当前受众放行**的卡（含 trusted 第 12 卡壳），绘制传入投影后的卡与受众过滤后的记忆。常规卡绘标题、正面读数（最多 3 行，超出省略号）、一句话（最多 8 行）和前 2 条图例；**第 12 卡在该受众下有可见记忆时改为绘「月度补录明细」**：最多画前 5 条（每条标题日期 1 行、正文最多 2 行、感官 1 行），超过 5 条时底部提示「其余 N 个月补录请见 HTML / Markdown 完整版」；若第 12 卡在该受众下无可见记忆且受众非 `self`，引用区绘固定聚合说明句 |
 | `A5 打印小册 / PDF` | 按钮「**打印 / 另存为 A5 PDF**」（调用浏览器 `window.print()`） | 见下方 A5 专节；PDF 文件名由浏览器“另存为 PDF”对话框决定 |
@@ -362,12 +450,13 @@ npm run dev
 | 导出物 | `self` 受众 | `trusted` 受众 | `public` 受众 |
 |---|---|---|---|
 | 项目 JSON | 全部 `memories` 原样写入（含未同意、跳过、暗卡 `linkedIds` 原值等完整数据） | 同左：项目 JSON 不受受众过滤 | 同左：项目 JSON 不受受众过滤 |
+| 12 屏故事 HTML | 第 11 屏「私人记忆」取月份最晚的非跳过非空记忆句（改写只覆盖该屏主标题，补充行仍含正文），城市等事实按 self 精确显示 | 第 11 屏只取 `trusted` 合格记忆（同样走 `getMemoriesForAudience`），但 `storyOverrides` 与图注不输出 | 第 11 屏固定为「有些页只留给自己。」+ 补录月份覆盖宽档，不出任何记忆原文 |
 | 独立 HTML | 卡 12 明细：全部记忆（含暗卡、跳过标记），不列暗卡 `linkedIds` 证据 | 卡 12 明细：仅通过 trusted 五项条件（含 `whoAlias` 同意）的记忆；必要时补第 12 卡壳 | 无单条记忆明细；只有卡 12 聚合比例宽档与暗卡有无档位 |
 | Markdown | 同 HTML 的筛选范围 | 同 HTML 的筛选范围 | 无单条记忆明细 |
 | 单卡 PNG | 选中第 12 卡且有记忆时绘前 5 条过滤记忆（self 即全部），其余提示看完整版；其他卡绘一句话 | 选中第 12 卡且有合格记忆时绘前 5 条 trusted 记忆（不会画未同意 `whoAlias` 的记忆） | 卡 12 的 `card12Memories` 恒为空，绘固定聚合说明句与 2 条图例，不画记忆原文 |
 | A5 屏幕预览 / 打印 PDF | 卡 12 内完整 self 记忆列表（无 5 条上限） | 卡 12 内完整 trusted 记忆列表（无 5 条上限；有合格记忆即补卡 12 壳） | 不渲染月度补录明细块 |
 
-### 2.7 未导出修改保护与原生确认框
+### 2.8 未导出修改保护与原生确认框
 
 项目使用浏览器原生 `<dialog>` 元素并调用 `showModal()` 实现模态确认框（类名 `confirm-dialog`，深色半透明遮罩 `::backdrop`），不是自制 div 浮层，也不是简单的 `window.confirm`。它的原生行为包括：
 
@@ -375,7 +464,7 @@ npm run dev
 - 焦点默认落在「取消」按钮上，`Tab` / `Shift+Tab` 只在弹窗内按钮间循环；
 - 按 **`Escape`** 等同点「取消」（弹窗 `cancel` 事件阻止默认后直接执行取消逻辑）；关闭后焦点还给之前激活的元素。
 
-**什么时候弹出**：只要顶栏 `dirty` 为 `true`（你改过卡片正文/隐私/隐藏、基本设置/归因参数、新增了 CSV 行、保存过补录/项目/关联/判词等），再执行任何“替换整个年结”的操作——包括首页加载演示、新建空白年结、导入项目 JSON，工作台导入项目 JSON，或在演示上点「清除演示并转为真实年结」——都会先弹出它。若 `dirty` 为 `false`，替换立即执行并给出提示。
+**什么时候弹出**：只要 `dirty` 为 `true`（你改过卡片正文/隐私/隐藏、基本设置/归因参数、新增了 CSV 行、保存过补录/项目/关联/判词，或在故事里保存过改写、增删过照片等），再执行任何“替换整个年结”的操作——包括首页加载演示、新建空白年结、导入项目 JSON，工作台导入项目 JSON，或在演示上点「清除演示并转为真实年结」——都会先弹出它。若 `dirty` 为 `false`，替换立即执行并给出提示。注意：点工作台顶栏「返回首页 / 切换数据源」不会触发替换确认框，因为内存会话原样保留（可点首页「继续当前年结」回来），但刷新或关闭标签页仍会丢失未导出的修改。
 
 弹窗标题固定为「**当前有尚未导出的修改**」，正文提示继续某操作会替换内存数据且无法找回。三个按钮（原文）：
 
@@ -385,7 +474,7 @@ npm run dev
 
 此外，当 `dirty` 为 `true` 时，刷新页面或关闭标签页会触发浏览器原生 `beforeunload` 提醒（具体文字由浏览器决定，通常只显示通用警告）。浏览器提醒能否拦住取决于浏览器策略，**最可靠的习惯仍是：改完一批 → 点「导出项目 JSON 备份」或「导出项目 JSON 并标记已保存」→ 需要分享时再导出 HTML / Markdown / PNG / A5**。
 
-恢复项目时：点顶栏「导出项目 JSON 备份」保存的文件（如 `2026-yearbook-project.json`），在首页「导入项目 JSON」或「数据工作台 → 导入项目 JSON（整体覆盖）」重新选择即可完整恢复（含卡片覆盖、隐藏标记、月度记忆、暗卡、项目认领、判词、关联处理与归因设置）。如果手头只有 `self` 的 HTML 或 Markdown，它们是成品报告，不能再导入恢复数据。
+恢复项目时：点工作台顶栏「导出项目 JSON 备份」（或故事照片面板内「导出项目 JSON 备份（含改写与照片）」、导出中心「导出项目 JSON 并标记已保存」）保存的文件（如 `2026-yearbook-project.json`），在首页「导入项目 JSON」或「数据工作台 → 导入项目 JSON（整体覆盖）」重新选择即可完整恢复（含 `storyPhotos`、`storyOverrides`、卡片覆盖、隐藏标记、月度记忆、暗卡、项目认领、判词、关联处理与归因设置）。如果手头只有 `self` 的故事 HTML、卡片 HTML 或 Markdown，它们是成品报告，不能再导入恢复数据。
 
 ---
 
@@ -409,10 +498,10 @@ npm run build
 npm run preview
 ```
 
-- 构建成功后 `dist/` 是纯静态网站，包含 `index.html`、`assets/`（JS/CSS，不生成 sourcemap）以及从 `public/` 原样复制的 `samples/` 样例目录。
+- 构建成功后 `dist/` 是纯静态网站，包含 `index.html`、`assets/`（JS/CSS，不生成 sourcemap）以及从 `public/` 原样复制的 `samples/` 样例目录和 `agent-yearbook-prompt.md`。
 - 用 `npm run preview` 本地检查生产包；若 4173 被占用，Vite 会提示改用其他端口（或加参数指定端口，见故障排查），以终端输出为准。
 - **不要把带有私人数据的构建产物部署到公网**。本项目构建出的静态壳本身只内嵌了 `src/data/sample.ts` 里的虚构演示代码，真实用户数据只在浏览器内存中由用户自己导入；但你若把私人 JSON 放进 `public/` 或写进代码，构建后就会随静态文件公开下载。即使只公开托管空壳，服务器若允许任何人访问，任何人都能下载 `public/samples/` 下的公开样例（它们本来就是虚构公开样例，无隐私风险）。
-- `npm test` 覆盖：JSON/CSV 导入与严格类型校验、金额与严格双腿转账配对、Agent 与 Git 指标、十二卡生成与白名单受众投影、导出转义与离线 CSP、分享卡绘图、React 工作台交互、演示与真实 CSV 隔离、`whoAlias` 同意门控、月度补录各格式导出、原生确认框、零持久化存储/零网络 API/零外链与 A5 打印规则。
+- `npm test` 覆盖：JSON/CSV 导入与严格类型校验（含旧 JSON 无 story 字段兼容、`city` 与 `storyPhotos`/`storyOverrides` 校验）、金额与严格双腿转账配对、Agent 与 Git 指标、十二卡生成与白名单受众投影、12 屏故事场景构建与 `renderStoryHtml` 三受众导出、卡片 HTML/Markdown 导出转义与离线 CSP、分享卡绘图、React 工作台与 12 屏故事交互（改写、照片、跳屏、视图互斥）、演示与真实 CSV 隔离、`whoAlias` 同意门控、原生确认框、零持久化存储/零网络 API 与 A5 打印规则。
 
 ---
 
@@ -422,17 +511,23 @@ npm run preview
 
 | 仓库路径与链接 | 性质 | 内容与实测结果 | 本地预览 URL 示例 |
 |---|---|---|---|
-| [`public/samples/yearbook-demo.json`](public/samples/yearbook-demo.json) | 完整虚构演示项目（由最新 `createFictionalSampleYearbook()` 原样导出） | `schemaVersion: 1`、`isFictionalDemo: true`、固定时间戳 `2026-12-31T20:00:00+08:00`；112 笔交易、303 条 Agent 事件、132 条提交、3 订阅、2 耐用品、6 项目、12 条记忆（9 补录 + 2 `self` 暗卡 + 1 跳过）、9 关联、12 条 `cardOverrides`（只含 `userText`）；刻意未接 `github_api`。导入校验通过；生成 12 张卡（11 `ready` + 卡 09 `degraded_cases`），卡片默认全 `privacy: self` | `http://127.0.0.1:5173/samples/yearbook-demo.json`（preview 端口换成实际端口） |
-| [`public/samples/yearbook-blank.json`](public/samples/yearbook-blank.json) | 空白真实项目模板（由最新 `createEmptyYearbook(2026)` 原样导出） | `schemaVersion: 1`、`isFictionalDemo: false`、默认时区 `Asia/Shanghai`、固定时间戳 `2026-12-31T23:59:59+08:00`；`sources` 为 5 项 `connected: false` 来源说明，其余 11 个数据数组均为 `[]`，`settings` 为默认六项完整配置；导入校验通过；生成 12 张 `awaiting_input` 卡 | `http://127.0.0.1:5173/samples/yearbook-blank.json` |
-| [`public/samples/transactions.csv`](public/samples/transactions.csv) | 交易 CSV 可导入样例（36 行数据） | 表头与 `CSV_FORMAT_SPECS.transactions.headers` 24 列逐字一致；含非刚需咖啡、订阅月扣与调价、退款配对、严格双腿互转 `pair_jan_01`（已实测进入 `pairedGroupIds`）、还款/理财/押金/本金、取现、未知代付与四种判词 | `http://127.0.0.1:5173/samples/transactions.csv` |
+| [`public/samples/yearbook-demo.json`](public/samples/yearbook-demo.json) | 完整虚构演示项目（由最新 `createFictionalSampleYearbook()` 原样导出） | `schemaVersion: 1`、`isFictionalDemo: true`、固定时间戳 `2026-12-31T20:00:00+08:00`；112 笔交易、303 条 Agent 事件、132 条提交、3 订阅、2 耐用品、6 项目、12 条记忆（9 补录 + 2 `self` 暗卡 + 1 跳过）、9 关联、12 条 `cardOverrides`（只含 `userText`）、`storyPhotos: []`、`storyOverrides: []`；刻意未接 `github_api`、未填 `city`。导入校验通过；生成 12 张卡（11 `ready` + 卡 09 `degraded_cases`，默认全 `privacy: self`）和固定 12 屏故事（第 04 屏因最晚记录在白天而显示「最晚的一条记录在白天，夜里留白。」，第 06 屏无城市回退为「常去的地方是晨光咖啡（虚构）（33 次）。」） | `http://127.0.0.1:5173/samples/yearbook-demo.json`（preview 端口换成实际端口） |
+| [`public/samples/yearbook-blank.json`](public/samples/yearbook-blank.json) | 空白真实项目模板（由最新 `createEmptyYearbook(2026)` 原样导出） | `schemaVersion: 1`、`isFictionalDemo: false`、默认时区 `Asia/Shanghai`、固定时间戳 `2026-12-31T23:59:59+08:00`；`sources` 为 5 项 `connected: false` 来源说明，其余 13 个数组字段（含 `storyPhotos`、`storyOverrides`）均为 `[]`，`settings` 为默认六项完整配置；导入校验通过；12 张卡均为 `awaiting_input`，故事 12 屏按缺数规则留白 | `http://127.0.0.1:5173/samples/yearbook-blank.json` |
+| [`public/samples/transactions.csv`](public/samples/transactions.csv) | 交易 CSV 可导入样例（36 行数据） | 24 列表头（对应 `CSV_FORMAT_SPECS.transactions.headers` 25 列中的前 24 列，省略可选 `city`，导入合法）；含非刚需咖啡、订阅月扣与调价、退款配对、严格双腿互转 `pair_jan_01`（已实测进入 `pairedGroupIds`）、还款/理财/押金/本金、取现、未知代付与四种判词 | `http://127.0.0.1:5173/samples/transactions.csv` |
 | [`public/samples/agent-events.csv`](public/samples/agent-events.csv) | Agent 事件 CSV 可导入样例（185 行数据） | 表头与 `CSV_FORMAT_SPECS.agentEvents.headers` 29 列逐字一致；含 24 个编码任务（失败重试、连续同参失败循环、验证成败、allow/deny、compact、token 与 API 等价估值/显式 paidCents 分离）以及探索问答、系统提醒和 sidechain 样本 | `http://127.0.0.1:5173/samples/agent-events.csv` |
 | [`public/samples/commits.csv`](public/samples/commits.csv) | Git 提交 CSV 可导入样例（19 行数据） | 表头与 `CSV_FORMAT_SPECS.gitCommits.headers` 17 列逐字一致；含人类、协作尾标、Agent 作者、CI bot、未知作者（`temp-device`）与 merge、lockfile、generated、vendor、格式化、fork 非合并排除场景 | `http://127.0.0.1:5173/samples/commits.csv` |
 
-纯表头空模板（只含一行表头，导入合法、返回 0 条记录）也单独提供了一份，放在子目录以免和带数据的样例混淆：
+纯表头空模板（只含一行表头，导入合法、返回 0 条记录）也单独提供了一份，放在子目录以免和带数据的样例混淆，表头与界面「下载空表头模板 CSV」按钮下载的内容完全一致：
 
-- [`public/samples/templates/transactions-template.csv`](public/samples/templates/transactions-template.csv) → 预览 URL `/samples/templates/transactions-template.csv`
-- [`public/samples/templates/agent-events-template.csv`](public/samples/templates/agent-events-template.csv) → 预览 URL `/samples/templates/agent-events-template.csv`
-- [`public/samples/templates/commits-template.csv`](public/samples/templates/commits-template.csv) → 预览 URL `/samples/templates/commits-template.csv`
+- [`public/samples/templates/transactions-template.csv`](public/samples/templates/transactions-template.csv)（25 列，末列为 `city`）→ 预览 URL `/samples/templates/transactions-template.csv`
+- [`public/samples/templates/agent-events-template.csv`](public/samples/templates/agent-events-template.csv)（29 列）→ 预览 URL `/samples/templates/agent-events-template.csv`
+- [`public/samples/templates/commits-template.csv`](public/samples/templates/commits-template.csv)（17 列）→ 预览 URL `/samples/templates/commits-template.csv`
+
+### 4.1 Agent 提取指令文件（整理真实记录用）
+
+- 文件：[`public/agent-yearbook-prompt.md`](public/agent-yearbook-prompt.md)；dev / preview 启动后的直接访问 URL 为 `http://127.0.0.1:5173/agent-yearbook-prompt.md`（不在 `/samples/` 子路径下）。
+- 用法：打开文件复制全文发给你自己的 Agent，让它按指令从你的账单、Agent 日志和 Git 记录里提取草稿，核对后再导入本页面（或直接在工作台「数据工作台」导入整理好的三类 CSV / 项目 JSON）。
+- 指令已覆盖 8 类故事素材（年初与仪式、那晚、普通一天、足迹 `city` 与商户回退、物品与复议、Agent 委托与救场、代码项目归因、`MonthlyMemory` 记忆 + 最多 3 张 `storyPhotos` + 每屏 `storyOverrides`）以及证据编号、缺口留白、夜间不推断“还没睡”、隐私档位与本人确认规则。它运行在应用外部：Agent 生成的文件仍需通过本项目的 `importYearbookJson` 严格校验，**可选字段为 `null` 时必须先省略该键再保存为 JSON**，照片只接受本地重编码后的 PNG/JPEG data URL。
 
 > - `yearbook-demo.json` 与三份 CSV 是两套各自完整的示例，ID 体系不同（例如演示里的提交哈希与 `commits.csv` 不同）。如果你先清空演示再导入这三份 CSV，它们会组成一个连贯的小型真实流程练习集；但不要把它们再追加进虚构演示——工作台本身也会阻止这种混用。
 > - 上面写的 `5173` 是开发服务器默认端口；如果你正在运行 `npm run preview`，请把 URL 端口换成终端里 preview 实际打印的端口（默认 4173）。工作台的界面内没有“一键下载 README 文件”的按钮，样例文件通过上面链接或文件选择框本地读取。
@@ -458,12 +553,12 @@ npm run preview
    - **所有对象层级的未知键都会报错**：错误消息为 `未定义字段：xxx`，路径指向出错对象（不再只是顶层）。因此不要在 JSON 里加注释键 `_comment`、`note2` 等未在下方表里的键；注释键也不行。
    - **必需字段缺失报错** `缺少必需字段：xxx`。无数据的数组字段写 `[]`，不能写 `null` 或省略。
    - **类型严格**：布尔值必须是 JSON `true` / `false`（不能写字符串 `"true"`、`0`、`1` 或 `null`）；字符串数组的每个元素都必须是 `string`；整数必须满足 `Number.isSafeInteger` 及范围限制；普通数值必须 `Number.isFinite`；`triageScore`、`userShareRatio` 须在 `0`–`1`（含边界）。
-   - 字符串分两种：非空字符串要求 `value.trim().length > 0`（不能是 `""` 或纯空格）；普通必填字符串（仅 `Transaction.merchant`、`GitCommit.message`、`MonthlyMemory.text`）要求键存在且类型为 string，**允许是 `""` 空串**。
+   - 字符串分两种：非空字符串要求 `value.trim().length > 0`（不能是 `""` 或纯空格）；普通必填字符串（`Transaction.merchant`、`GitCommit.message`、`MonthlyMemory.text` 和 `StoryOverride.text`）要求键存在且类型为 string，**允许是 `""` 空串**。
 6. **CSV 类型规则**：布尔列只能写小写 `true`、`false` 或留空；整数列只能写连续非负数字符或留空（如 `0`、`1200`），不接受负数或小数；`evidenceIds`、`parents`、`trailers` 用英文分号 `;` 分隔（每段会 `.trim()` 并丢弃空项）。
 
 ### 5.2 项目 JSON 顶层模型（`YearbookData`）
 
-顶层必须是 JSON 对象。22 个顶层键中除 `demoNotice` 可选外，其余 **21 个全部必填**。12 个数组字段（`sources` + 11 个数据数组）都必须是数组，空数据写 `[]`；`settings` 是必填对象。
+顶层必须是 JSON 对象。共 24 个已声明顶层键：**21 个必填**，3 个可选（`demoNotice`、`storyPhotos`、`storyOverrides`）。`sources`、11 个数据数组（`evidence`–`cardOverrides`）及可选的 `storyPhotos`、`storyOverrides` 都是数组，必填数组空数据写 `[]`；`settings` 是必填对象。**旧版不含 `storyPhotos` / `storyOverrides` 的项目 JSON 可直接导入**（schema 不强制这两个键，代码读取时用 `?? []` 兜底）。
 
 | 顶层键 | 类型 | 必填 | 说明与约束 |
 |---|---|---|---|
@@ -488,6 +583,8 @@ npm run preview
 | `memories` | `MonthlyMemory[]` | 是 | 月度记忆数组（`id` 唯一） |
 | `links` | `CrossSourceLink[]` | 是 | 跨源关联数组（`id` 唯一） |
 | `cardOverrides` | `CardOverride[]` | 是 | 卡片人工覆盖数组（`cardId` 唯一） |
+| `storyPhotos` | `StoryPhoto[]` | 否 | 故事本地照片数组，**最多 3 项**，`id` 在数组内唯一；缺省视为无照片 |
+| `storyOverrides` | `StoryOverride[]` | 否 | 故事每屏主文案改写数组，**最多 12 项**，`sceneId` 在数组内不可重复；缺省视为无改写 |
 | `settings` | `YearbookSettings` | 是 | 严格对象，6 个设置字段全部必填 |
 
 下面所有嵌套表里的“必填”都指导入 JSON 时键必须存在；标“可选”的键如果不填就直接省略，不要写成 `null`（例如可选字符串不能传 `null`）。
@@ -509,7 +606,7 @@ npm run preview
 | `evidence[].capturedAt` | ISO 时间，必填 | 采集时间 |
 | `evidence[].note` | string，可选 | 备注 |
 
-#### `transactions`（`Transaction`）全部 24 字段
+#### `transactions`（`Transaction`）全部 25 字段
 
 `kind` 枚举（11 种）：`purchase`（消费）｜`refund`（退款）｜`transfer`（互转）｜`credit_card_repayment`（信用卡还款）｜`investment`（投资/理财申赎）｜`deposit`（押金）｜`loan_principal`（借还本金）｜`cash_withdrawal`（现金提取）｜`income`（收入）｜`fee`（手续费）｜`adjustment`（调整项）。
 
@@ -527,6 +624,7 @@ npm run preview
 | `localTz` | string，必填 | IANA 本地时区 |
 | `merchant` | string，必填（**允许 `""`**） | 商户名；未知商户或现金可写空字符串 |
 | `category` | string，必填非空 | 品类（如 `餐饮`、`软件订阅`） |
+| `city` | string，可选 | 城市名（如 `"苏州"`），供故事第 06 屏「足迹」优先统计；不填时省略键（不要写 `null`），程序不会按商户名猜城市。交易 CSV 对应可选列 `city` |
 | `essential` | boolean，可选 | 卡 01“非刚需首笔”只统计显式 `essential: false` 的 `purchase` |
 | `accountId` | string，必填非空 | 本方账户 ID |
 | `counterAccountId` | string，可选 | 对手方账户 ID；双腿互转要求两腿互指（见 5.7） |
@@ -662,7 +760,7 @@ PR 口径（`gitPullRequests` 与 `github_api`）：`pullRequests.dataAvailable`
 
 #### `projects`（`Project`）字段与六态枚举
 
-项目展示六态枚举：`newborn`（新生）、`long_running`（长跑）、`restarted`（重启）、`hibernating`（冬眠）、`laid_down`（光荣放下）、`in_progress`（在途）。注意 `projects[].manualState` **只允许** `hibernating` 或 `laid_down` 两个值；其余四态由规则计算（日期与时区算法见 [2.4 项目六态认领](#子分区-2项目六态认领)）。
+项目展示六态枚举：`newborn`（新生）、`long_running`（长跑）、`restarted`（重启）、`hibernating`（冬眠）、`laid_down`（光荣放下）、`in_progress`（在途）。注意 `projects[].manualState` **只允许** `hibernating` 或 `laid_down` 两个值；其余四态由规则计算（日期与时区算法见 [2.5 项目六态认领](#子分区-2项目六态认领)）。
 
 | 字段 | 类型 / 必填 | 说明 |
 |---|---|---|
@@ -677,7 +775,7 @@ PR 口径（`gitPullRequests` 与 `github_api`）：`pullRequests.dataAvailable`
 | `restartCount` | 整数，可选 | 非负重启次数 |
 | `evidenceIds` | string[]，必填 | 证据 ID 数组 |
 
-#### `memories`（`MonthlyMemory`）全部 15 字段
+#### `memories`（`MonthlyMemory`）全部 16 字段
 
 | 字段 | 类型 / 必填 | 说明 |
 |---|---|---|
@@ -696,6 +794,7 @@ PR 口径（`gitPullRequests` 与 `github_api`）：`pullRequests.dataAvailable`
 | `isDarkCard` | boolean，可选 | 显式暗卡标记 |
 | `theme` | string，可选 | 月度主题名 |
 | `caption` | string，可选 | 月度票贴短标题（`memoryTitleLabel` 优先取非空白 `caption`，其次 `theme`，再默认 `本人月度记忆`） |
+| `city` | string，可选 | 城市名（如 `"宁波"`），供故事第 06 屏「足迹」补充统计（非跳过记忆在 `self` 计入；`trusted` 只计合格非暗卡记忆；`public` 不展开城市名）。注意：工作台「手动补录」表单目前没有城市输入框，若导入后又在该表单重新保存同一月，表单重建的记忆对象会丢掉这条 `city`（交易上的 `city` 不受影响） |
 
 #### `links`、`cardOverrides` 与 `settings` 字段
 
@@ -720,6 +819,21 @@ PR 口径（`gitPullRequests` 与 `github_api`）：`pullRequests.dataAvailable`
 | `settings.botLogins` | string[]，必填 | Bot 登录名列表（默认含 `dependabot[bot]`、`renovate[bot]`、`github-actions[bot]`） |
 | `settings.sampleMinDenominator` | 整数，必填 | ≥1（默认 10；界面表单限制 1–1000），最小样本分母 |
 
+#### `storyPhotos`（`StoryPhoto`）与 `storyOverrides`（`StoryOverride`）字段
+
+`sceneId` 枚举（`StorySceneKey`，共 12 个合法值）：`cover`、`beginning`、`ritual`、`night`、`ordinary-day`、`footprint`、`objects`、`delegation`、`rescue`、`keep-release`、`memory`、`signature`（与 2.2 的 12 屏一一对应）。
+
+| 字段路径 | 类型 / 必填 | 说明与约束 |
+|---|---|---|
+| `storyPhotos[].id` | string，必填非空 | 照片 ID，在 `storyPhotos` 内唯一 |
+| `storyPhotos[].src` | `dataImage`，必填 | 必须匹配 `^data:image\/(?:png\|jpeg);base64,[A-Za-z0-9+/]+={0,2}$`，即 **base64 编码的 `data:image/png` 或 `data:image/jpeg` 地址**；不接受外链 URL、相对路径、`webp`/`gif`/`svg` data URL，不能写 `null` |
+| `storyPhotos[].sceneId` | enum，可选 | 放在哪一屏；省略时按 `cover`（封面槽位）处理（界面 `getSlotPhotos` 用 `p.sceneId ?? 'cover'`）。界面照片面板固定把 3 张分别放到 `cover`、`footprint`、`memory` |
+| `storyPhotos[].caption` | string，可选 | 图注文本；只在 `self` 视图 / `self` 故事 HTML 显示（界面内保存时会 trim 并截到 80 字），`trusted`/`public` 导出均不输出图注 |
+| `storyOverrides[].sceneId` | enum，必填 | 要改写哪一屏，必须是上面 12 个枚举值之一；同一 `sceneId` 在数组中只能出现一次（重复报 `场景覆盖重复：<sceneId>`） |
+| `storyOverrides[].text` | string，必填键（**允许 `""`**） | 改写后的主标题文案；键必须存在且为 string，不能是 `null`。空串或纯空白字符串虽能通过 schema，但生成故事时视为未改写而回退默认标题（界面里改写不会存空串，清空保存被禁用，想清除请点「恢复默认文案」让它从数组移除）。界面保存时会压空白并截到 120 字；导出时仅 `audience === 'self'` 应用，`trusted`/`public` 忽略 |
+
+补充说明：在 JSON 里手写 `storyPhotos` 若超过 3 张会被导入器直接拒绝（`数组最多 3 项`），而在工作台界面操作时会自动只保留最多 3 张并过滤不安全的 `src`（`sanitizeStoryPhotos`）。四幕卡片的 `cardOverrides`（`userText`/`privacy`/`hidden`）与故事的 `storyOverrides` 是两套独立覆盖：前者驱动四幕卡票面和卡片类导出，后者只驱动 12 屏故事的主标题。`StoryScene` 与 `StoryCard` 一样是运行时派生对象，不需要也不允许手工写进项目 JSON。
+
 #### `StoryCard`（派生卡片对象，不需要手工写进项目 JSON）
 
 `generateStoryCards(data)` 根据输入和 `cardOverrides` 生成卡片对象（遇到 `override.hidden === true` 的卡片返回 `null` 并过滤掉）。每张卡的 28 个字段为：`id`（`card-01`–`card-12`）、`number`（1–12）、`actId`（`act-1`–`act-4`）、`actTitle`、`title`、`primaryTag`（主标签）、`tags`（`原始记录` / `候选关联` / `我的补录` 三标签）、`status`（`ready` / `degraded_cases` / `awaiting_input`）、`metricKey`（指标键）、`metrics`（指标字典，值为 `number | string | null`）、`denominators`（分母字典）、`evidenceIds`（证据 ID 数组）、`caseStudyIds`（真实案例 ID 数组）、`front`（含 `symbol`、`headline`、`userText`、`visualNote`）、`back`（含 `legend`、`formula`、`denominatorNote`、`coverage`、`missingSources`、`exclusions`、`boundaries`）、`privacy`（`self`/`trusted`/`public`）和 `isDemo`（是否演示卡）。图例项 `CardLegendItem` 的 3 个字段为 `label`、`value`、`shape`（`solid` 实心 / `hollow` 空心 / `hatch` 斜线）。项目 JSON 只保存输入和 `cardOverrides`。
@@ -739,7 +853,7 @@ PR 口径（`gitPullRequests` 与 `github_api`）：`pullRequests.dataAvailable`
 三类完整推荐表头（顺序与 `CSV_FORMAT_SPECS` 的 `headers` 完全一致）：
 
 ```csv
-id,kind,amount,currency,tsAuth,tsPost,experienceStart,experienceEnd,localTz,merchant,category,essential,accountId,counterAccountId,orderId,refundOf,transferPairId,subscriptionId,itemId,projectId,reviewVerdict,unknownSource,evidenceIds,note
+id,kind,amount,currency,tsAuth,tsPost,experienceStart,experienceEnd,localTz,merchant,category,essential,accountId,counterAccountId,orderId,refundOf,transferPairId,subscriptionId,itemId,projectId,reviewVerdict,unknownSource,evidenceIds,note,city
 ```
 
 ```csv
@@ -750,9 +864,9 @@ id,kind,sessionId,ts,endTs,localTz,sourceTool,taskId,taskLayer,promptText,inputK
 sha,repoId,authorName,authorEmail,authorLogin,authorTs,committerTs,pushTs,parents,message,trailers,isFork,patchId,isPrivateRepo,filesJson,retainedCleanLines,evidenceIds
 ```
 
-### 5.4 `transactions.csv` 逐列说明（24 列）
+### 5.4 `transactions.csv` 逐列说明（25 列支持，8 列必需）
 
-必需表头且单元格非空（8 列）：`id`、`kind`、`amount`、`currency`、`tsAuth`、`localTz`、`category`、`accountId`。其余为可选列或允许空值单元格。
+必需表头且单元格非空（8 列）：`id`、`kind`、`amount`、`currency`、`tsAuth`、`localTz`、`category`、`accountId`。其余 17 列为可选列（含末尾新增的 `city`），整列省略也能导入——仓库自带样例 `transactions.csv` 就是省略 `city` 列的 24 列版本，而 `templates/transactions-template.csv` 与界面「下载空表头模板 CSV」按钮给出 25 列完整表头。
 
 | 列名 | 表头与值要求 | 格式 / 枚举 | 说明 |
 |---|---|---|---|
@@ -767,6 +881,7 @@ sha,repoId,authorName,authorEmail,authorLogin,authorTs,committerTs,pushTs,parent
 | `localTz` | 必需表头，值必填 | IANA 时区名 | 本地日界时区 |
 | `merchant` | 可选（值可空） | 文本，含逗号须引号包裹 | 留空或缺列时输出 `merchant: ""` |
 | `category` | 必需表头，值必填非空 | 品类文本 | 品类名 |
+| `city` | 可选（可整列省略） | 城市文本 | 导入到 `Transaction.city`；供故事第 06 屏「足迹」优先使用，留空则不写入 `city` 键 |
 | `essential` | 可选 | `true` / `false` / 空 | `purchase` 且显式 `false` 才进非刚需首笔候选 |
 | `accountId` | 必需表头，值必填非空 | 账户 ID | 本方账户 |
 | `counterAccountId` | 可选 | 账户 ID 或空 | 互转配对时须与对方 `accountId` 互指 |
@@ -943,7 +1058,7 @@ sha,repoId,authorName,authorEmail,authorLogin,authorTs,committerTs,pushTs,parent
 - **不使用浏览器持久化存储**：代码不写 `localStorage`、`IndexedDB`（也不写 `sessionStorage` 做自动存档）。这是为了减少浏览器残留副本，代价是**刷新、关闭标签页或浏览器崩溃后，未导出的修改全部丢失**。`dirty` 标记只是内存里的状态，刷新后不会替你找回文件。
 - **零上传、零第三方请求**：代码里不调用网络上传 API、不接外部 LLM 总结、不加载外部字体或统计脚本；现有测试专门断言源码与产物不含持久化存储 API、网络请求 API、外部 URL 和原始 HTML 注入。字体使用本机系统字体回退栈（Noto Sans SC / 思源黑体 / 苹方 / 微软雅黑等），不同电脑字形略有差异属正常。
 - **显式保存方式**：唯一完整的保存方式是把「**项目 JSON**」下载到本地（顶栏「导出项目 JSON 备份」或导出中心「导出项目 JSON 并标记已保存」，文件名 `${year}-yearbook-project.json`）。**项目 JSON 是未按受众删减的完整档案**，包含所有明细、内部证据定位符、隐藏卡覆盖和全部补录——请放在代码仓库目录之外（如私人移动硬盘或受限目录），不要提交进 Git，不要直接发给别人或传网盘公开链接。
-- **独立 HTML 的离线安全边界**：导出的独立 HTML 使用内联 CSS、无 `<script>`，并带 CSP `default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'` 和 `referrer: no-referrer`。它断网双击能完整打开且不会向外发请求；但 **`self` 档独立 HTML 里印着精确金额、商户和证据编号**，只应在本机打开。你可以在浏览器 DevTools → Network 面板观察加载过程：除本机静态资源（dev/preview 模式下）外不应出现外部域请求。
+- **独立 HTML 的离线安全边界**：两种离线 HTML（卡片版 `renderStandaloneHtml`、12 屏故事版 `renderStoryHtml`）都使用内联 CSS、无 `<script>`，并带 `referrer: no-referrer`。卡片版 CSP 为 `default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'`；故事版 CSP 为 `default-src 'none'; style-src 'unsafe-inline'; img-src data:; object-src 'none'; base-uri 'none'; form-action 'none'`（同样允许 `data:` 内嵌照片，字体走系统字体回退）。它们断网双击都能打开且不会向外发请求；但 **`self` 档卡片 HTML 印着精确金额、商户和证据编号，`self` 档故事 HTML 印着精确日期/时刻、非敏感商户名、城市、记忆正文、改写与照片（两者都不适合外发）**，只应在本机打开。照片以 base64 `data:` 字符串直接内嵌在文件里，项目 JSON 含照片时体积也会明显增大（单张 JPEG data URL 上限约 6MB 量级），请妥善保管本地备份。你可以在浏览器 DevTools → Network 面板观察加载过程：除本机静态资源（dev/preview 模式下）外不应出现外部域请求。
 
 ### 6.2 三道门要分清：卡片 `privacy`、记忆 `visibility` 与导出 `audience`
 
@@ -953,11 +1068,14 @@ sha,repoId,authorName,authorEmail,authorLogin,authorTs,committerTs,pushTs,parent
 | 记忆 `visibility` | `memories[].visibility`（界面默认 `self`，勾选暗卡强制 `self`） | `self` / `trusted` / `public` | 决定单条记忆能否进入 `trusted` 明细列表（`public` 导出明细恒为空） |
 | 导出受众 `audience` | 导出中心的内存状态（进入时默认 `self`） | `self` / `trusted` / `public` | 决定本次构建哪一套成品；不写入项目 JSON |
 
-由此得出三条容易误解的事实：
+此外，`storyOverrides` 是**第四类独立控制项**：它只存 `{ sceneId, text }`、没有单独 `privacy` 字段，**代码写死只在 `audience === 'self'` 时应用**（`buildStoryScenes` 里 `if (audience === 'self')` 才收集覆盖）。因此即使你的四幕卡片和故事照片放到了 `trusted`，你在故事里的「本人改写」也不会泄露到 `trusted` / `public` 故事 HTML。
+
+由此得出几条容易误解的事实：
 
 1. 把某张卡 `privacy` 设为 `self` **不代表**你在导出中心选 `self` 时看不到它——`self` 受众导出所有未隐藏卡。它的作用是挡住 `trusted` / `public` 受众的普通卡列表（第 12 卡在 `trusted` 下有记忆壳补入例外）。
-2. 项目 JSON 的导出**永远不看 `audience`**，所以拿项目 JSON 发给朋友 = 把完整明细（含隐藏卡、全部原始记录和未同意记忆）发给了对方。给朋友或公网交付应该用按受众构建的 HTML / Markdown / PNG / A5 PDF，而不是项目 JSON。
-3. 隐藏卡（`hidden: true`）不进入 HTML、Markdown、PNG 和 A5 打印，但**仍在项目 JSON 和工作台预览里**；它只在内存与工作台中保留以便恢复，并不从 `YearbookData` 中删除。
+2. 项目 JSON 的导出**永远不看 `audience`**，所以拿项目 JSON 发给朋友 = 把完整明细（含隐藏卡、全部原始记录、未同意记忆、`storyPhotos` 原图和 `storyOverrides`）发给了对方。给朋友或公网交付应该用按受众构建的故事 HTML / 卡片 HTML / Markdown / PNG / A5 PDF，而不是项目 JSON。
+3. 隐藏卡（`hidden: true`）不进入**卡片版** HTML、Markdown、PNG 和 A5 打印，但**仍在项目 JSON 和工作台预览里**；它只在内存与工作台中保留以便恢复，并不从 `YearbookData` 中删除。注意：**12 屏故事 HTML 不受卡片 `hidden` 和 `privacy` 控制**，固定按 `audience` 输出 12 屏；若不想让某段内容出现在故事 HTML 中，请用对应受众检查故事文案（或用 `storyOverrides` 覆盖 `self` 故事标题，以及避免在敏感屏挂照片）。
+4. `storyPhotos` 的照片可见性由 `audience` 统一决定：`self` 和 `trusted` 故事版都会内嵌照片像素本身，`public` 故事版完全不输出照片。**发给朋友前先自己看一眼这 3 张照片里有没有门牌号、屏幕信息、人脸或定位地标**——重编码只去掉 EXIF 元数据，不会去不掉画面里的内容。
 
 三档受众的发布方式建议：
 
@@ -995,7 +1113,7 @@ sha,repoId,authorName,authorEmail,authorLogin,authorTs,committerTs,pushTs,parent
 - [ ] **他人代号与同意**：每一条准备给 `trusted` 看的记忆，若涉及具体他人，`whoAlias` 是否如实填写、`bystanderConsent` 是否已征得本人同意并勾选？`whoAlias` 留空的记忆，正文和 `sensory` 里是否真的没有指向具体人的描述？
 - [ ] **暗卡与隐藏**：暗卡 `visibility` 是否保持 `self`？不想进任何导出的卡片是否在卡片编辑页设为「隐藏此卡（不进导出）」？（隐藏卡仍留在本地项目 JSON 里，再次备份项目 JSON 时记得这是私享档案。）
 - [ ] **最终成品全检**：
-  - **HTML**：浏览器离线打开通读正背面，并用文本编辑器打开 `.html` 源码搜索未放行关键词；确认里面没有你自己的秘密（即使有 CSP，也不能保护文件内写死的文本不被读取）。
+  - **HTML（含 12 屏故事 HTML 与卡片 HTML）**：浏览器离线打开通读每一屏/正背面，并用文本编辑器打开 `.html` 源码搜索未放行关键词；确认里面没有你自己的秘密（即使有 CSP，也不能保护文件内写死的文本不被读取）。故事 `trusted` 版额外检查内嵌的 3 张照片画面是否适合朋友看。
   - **Markdown**：粘贴到笔记软件前先通读一遍。
   - **PNG**：用图片查看器看 1080×1920 全图（不是只看缩略图），确认没有文字截断到只剩半句隐私、没有误选错卡片；本工具用 Canvas 重绘导出，不携带原截图的 EXIF/截屏角标。
   - **PDF**：先在「A5 版式屏幕预览」里翻完，再另存为 PDF 翻一遍；用 PDF 阅读器“全选复制”粘贴到记事本，确认没有你以为删掉、实际仍藏在文字层里的敏感句，检查批注/附件属性。不要用截图黑框盖住文字冒充删除。
@@ -1016,9 +1134,10 @@ sha,repoId,authorName,authorEmail,authorLogin,authorTs,committerTs,pushTs,parent
 ├── 2026个人年终总结项目计划.md        # 原始设计计划与口径来源
 ├── .gitignore                        # 忽略 node_modules、dist、私人原始快照目录等
 ├── public/
+│   ├── agent-yearbook-prompt.md      # 复制给外部 Agent 的年度故事提取指令（复制到 dist 根目录）
 │   └── samples/                      # 公开的虚构样例与纯表头模板（会被复制到 dist/samples）
-│       ├── yearbook-demo.json
-│       ├── yearbook-blank.json
+│       ├── yearbook-demo.json        # 最新 createFictionalSampleYearbook 导出（含 storyPhotos/storyOverrides）
+│       ├── yearbook-blank.json       # 最新 createEmptyYearbook(2026) 导出
 │       ├── transactions.csv
 │       ├── agent-events.csv
 │       ├── commits.csv
@@ -1028,40 +1147,48 @@ sha,repoId,authorName,authorEmail,authorLogin,authorTs,committerTs,pushTs,parent
 │           └── commits-template.csv
 ├── src/
 │   ├── main.tsx                      # React 挂载入口
-│   ├── App.tsx                       # 首页/工作台切换、主导航、顶栏、错误框、原生确认框与隐藏打印册挂载
-│   ├── styles.css                    # 暖纸油墨票卡样式、原生 dialog 样式、响应式与 @page A5 打印样式
+│   ├── App.tsx                       # 首页/12 屏故事/工作台三视图互斥切换、顶栏、错误框、确认框与隐藏打印册挂载
+│   ├── styles.css                    # 暖纸油墨样式、12 屏 scroll-snap 布局、响应式与 @page A5 打印样式
 │   ├── components/
-│   │   ├── LandingPage.tsx           # 首页三入口、本地隐私承诺、四幕预览目录与继续当前年结
+│   │   ├── LandingPage.tsx           # 首页三入口（演示先看故事/新建空白/导入 JSON）、本地隐私承诺与继续当前年结
+│   │   ├── story/
+│   │   │   ├── StoryView.tsx         # 默认 12 屏故事：上滑吸附、顶栏三按钮、照片面板、逐屏改写与下载故事 HTML
+│   │   │   ├── StoryOverrideEditor.tsx # 单屏 120 字改写表单（保存改写/恢复默认文案/取消）
+│   │   │   ├── storyPhotos.ts        # 3 个照片槽位与本地 Canvas 重编码（≤1600px、≤25MB、去 EXIF）
+│   │   │   └── storyMotifs.tsx       # 12 屏与未选照片槽位的手绘 SVG 小图形
 │   │   ├── CatalogView.tsx           # 四幕十二卡目录、四格口径摘要、隐藏/恢复入口
 │   │   ├── CardStudio.tsx            # 单卡正背面预览、翻卡与键盘切卡、本人正文/隐私/隐藏编辑
 │   │   ├── DataWorkbench.tsx         # 标题年份时区、归因参数、项目 JSON 覆盖导入、三类 CSV 合并与来源表
 │   │   ├── ManualEntry.tsx           # 记忆/暗卡、项目六态认领、跨源候选四动作、小钱判词四个子分区
-│   │   ├── ExportCenter.tsx          # 受众选择、5 种导出、A5 屏幕预览开关与逐卡隐私检查清单
+│   │   ├── ExportCenter.tsx          # 受众选择、6 种导出（含 12 屏故事 HTML）、A5 预览开关与逐卡隐私检查表
 │   │   ├── PrintBooklet.tsx          # A5 封面与小册页组件（屏幕预览和打印共用）
 │   │   └── common.tsx                # 徽标、记忆列表、本地文件选择器与原生 ConfirmDiscardDialog
 │   ├── hooks/
-│   │   ├── studioState.ts            # 工作台状态、reducer、CSV 增量合并、演示隔离、项目日期与认领逻辑
+│   │   ├── studioState.ts            # 工作台/视图状态、reducer、storyOverrides/storyPhotos 写入、CSV 合并与演示隔离
+│   │   ├── useStoryScroll.ts         # 12 屏吸附滚动定位（scrollsnapchange / IntersectionObserver 回退）与跳屏
 │   │   └── useYearbookStudio.ts      # React hook 封装、dirty 时 beforeunload 提醒、指标 memo 与 JSON 备份下载
 │   ├── types/
-│   │   ├── yearbook.ts               # YearbookData、Transaction、StoryCard 等全部 TypeScript 类型
+│   │   ├── yearbook.ts               # YearbookData、StoryPhoto、StoryOverride、StoryScene、StoryCard 等类型
 │   │   └── index.ts                  # 类型重导出
 │   ├── data/
-│   │   ├── empty.ts                  # createEmptyYearbook 空白工厂与 DEFAULT_SETTINGS
+│   │   ├── empty.ts                  # createEmptyYearbook 空白工厂（含 storyPhotos: []、storyOverrides: []）与默认设置
 │   │   └── sample.ts                 # createFictionalSampleYearbook 虚构演示工厂（固定时间戳、完全确定）
 │   └── lib/
 │       ├── csv.ts                    # RFC4180 引号/逗号/换行/BOM CSV 解析与表头检查
-│       ├── import.ts                 # CSV_FORMAT_SPECS、三类 CSV 解析、严格递归 JSON schema 校验
+│       ├── import.ts                 # CSV_FORMAT_SPECS（含 city）、严格递归 JSON schema 与 story 字段校验
 │       ├── errors.ts                 # DataImportError 与 ImportIssue 格式
 │       ├── finance.ts                # 整数分财务指标、退款配对、严格双腿互转配对与账户对账
 │       ├── agent.ts                  # Agent 用量归并、人类轮次、时间并集、权限/失败/救场与任务分层指标
 │       ├── git.ts                    # 提交去重、四桶归因、clean LOC、留存、PR 指标与留白
 │       ├── links.ts                  # 跨源 triageScore 权重、候选排序、实虚线规则与证据链
 │       ├── cards.ts                  # 四幕十二卡规格、项目六态、记忆同意过滤与卡片生成器
-│       ├── export.ts                 # 受众白名单投影、HTML/Markdown 渲染与 JSON 导出、Blob 下载
+│       ├── story.ts                  # buildStoryScenes：固定 12 屏文案、夜间/足迹回退、受众粗化与改写/照片映射
+│       ├── storyExport.ts            # renderStoryHtml：离线自包含 12 屏 H5（内联 CSS、严格 CSP、无脚本）
+│       ├── export.ts                 # 卡片受众白名单投影、卡片 HTML/Markdown 渲染与 JSON 导出、Blob 下载
 │       └── shareCard.ts              # 1080×1920 Canvas 分享卡绘制与 PNG Blob 导出
-├── tests/                            # 核心单元测试（import/finance/agent/git/cards/export/shareCard/factory/app）
-│   └── ui/                           # 工作台交互、状态机、记忆导出、同意门控与组件测试
-└── dist/                             # 运行 npm run build 后生成（不入库），含 index.html、assets 和 samples
+├── tests/                            # 核心单元测试（import/finance/agent/git/cards/story/storyExport/export/shareCard/factory/app）
+│   └── ui/                           # 工作台与故事交互、状态机、记忆导出、同意门控与组件测试
+└── dist/                             # 运行 npm run build 后生成（不入库），含 index.html、assets、samples 和 agent-yearbook-prompt.md
 ```
 
 `.gitignore` 已经帮你忽略了 `inbox/`、`work/`、`normalized/`、`private-facts/`、`out/`、`*.sqlite`、`*.sqlite3`、`.env` 等常见本地数据文件，但 `.gitignore` 只是防误提交的第一道线，不能代替你检查 `git status` 和仓库内容。
@@ -1081,7 +1208,10 @@ sha,repoId,authorName,authorEmail,authorLogin,authorTs,committerTs,pushTs,parent
 ### 8.2 导入、演示隔离与 CSV 报告
 
 - **选的项目 JSON 提示 `未通过项目 JSON 校验` 或 `JSON 语法错误`**：先看「操作未完成」（工作台）或「导入未完成」（首页）框里的第一条路径。对照 `public/samples/yearbook-demo.json` 和第 5 节检查；常见原因是嵌套对象里多写了自定义键（`未定义字段`）、把可选字段写成 `null`、布尔写成了字符串或漏了必需数组/键。原数据没被改掉，改好文件后可直接重选。
-- **想改卡片文字却只在 JSON 里加了一个顶层 `story` 字段**：schema 拒绝一切未定义顶层键（和嵌套键）。卡片文字请走工作台「卡片预览与编辑」右侧「本人正文」输入框，或写入 `cardOverrides`（`cardId` 为 `card-01`–`card-12`）后重新导入项目 JSON。
+- **想改文字却只在 JSON 里加了一个顶层 `story` 字段**：schema 拒绝一切未定义顶层键（和嵌套键，`未定义字段：story`）。改 **12 屏故事某一屏主标题**用故事界面的「改写这一句」，或在 JSON 写 `storyOverrides: [{ "sceneId": "night", "text": "..." }]`；改 **四幕卡片票面那句话**用工作台「卡片预览与编辑」的「本人正文」，或写 `cardOverrides`（`cardId` 为 `card-01`–`card-12`）后重新导入项目 JSON。两套字段互不通用。
+- **导入提示 `照片必须是 base64 编码的 data:image/png 或 data:image/jpeg 本地数据地址`**：手工写进 JSON 的照片 `src` 用了外链、本地文件路径、WebP/SVG 或空字符串。最省事的办法是把照片直接在故事「照片」面板里选进去（界面会自动转 JPEG data URL 并去元数据）；手写 JSON 时先转成 `data:image/jpeg;base64,...` 或 `data:image/png;base64,...`。若报 `storyOverrides` 的 `场景覆盖重复`，把同一 `sceneId` 的多条合并成一条；报 `数组最多 3 项` 说明 `storyPhotos` 超过 3 张。
+- **改了 `storyOverrides` 或放了照片，导出 `trusted` / `public` 故事 HTML 后不见了**：这是设计好的隐私规则，不是丢失——`storyOverrides` 只在 `self` 生效，`trusted` 不带改写和图注但保留照片，`public` 不带改写也不带照片。回故事顶栏点「下载故事 HTML」（固定 `self`）就能看到。项目 JSON 备份里这三项始终完整保留。
+- **JSON / CSV 里填了 `city`，第 06 屏「足迹」没显示或后来变了**：检查该城市记录是否属于 `year` 的 `purchase`、品类或商户是否命中敏感词（医院/药房等敏感消费不进入足迹统计）；若先在 JSON 里给记忆填了 `city`、之后又在「手动补录」表单重存了该月，表单重建对象会丢掉记忆的 `city`（见 5.2 `memories` 字段说明），重新从 JSON 导入即可恢复。夜间第 04 屏显示「最晚的一条记录在白天，夜里留白。」同理：说明有合格记录但最晚一条不在 `22:00`–`05:59` 之间，不会为了凑“那晚”而往前找更早的深夜记录。
 - **在演示里导入 CSV，发现「解析并合并」按钮是灰的**：这是刻意的保护。先去「数据工作台」点击黄色框里的「**清除演示并转为真实年结（清空虚构记录）**」，或在「四幕十二卡目录」演示横幅点「去清除演示并准备导入真实数据」跳转后再清除。清除后 `isFictionalDemo` 变为 `false`，按钮才会启用。若点清除弹出「当前有尚未导出的修改」确认框，不想丢修改就选「先导出项目 JSON 备份并继续」或「取消，保留当前修改」。
 - **CSV 只有表头，点合并后没有新增数据**：这是正常结果。报告显示“CSV 只有表头，没有可导入的数据行”（`importedCount: 0`），状态为成功而不是错误。
 - **导入 CSV 后提示“跳过 N 条重复 ID / SHA”**：工作台 CSV 是增量追加合并，凡当前项目里已经存在的交易/事件 `id` 或提交 `sha` 都会跳过、不覆盖旧行。想查看具体跳过了哪些，展开报告里的「查看跳过的重复 ID / SHA（N 个）」。如果文件名对应的行根本没出现在解析计数里，检查是不是文件选错了面板（例如把 `commits.csv` 选进了交易账单 CSV）。
@@ -1102,7 +1232,7 @@ sha,repoId,authorName,authorEmail,authorLogin,authorTs,committerTs,pushTs,parent
 
 ### 8.4 导出、受众数量、PNG 与 A5 PDF
 
-- **导出中心显示「当前受众出卡 0 / 12」或导出的 HTML 只有标题**：两张常见原因：① 所有卡 `privacy` 默认是 `self`（演示和所有新空白卡默认都是 `self`），而你选了 `public`；② 卡片被标了「隐藏」（`hidden: true`）。想导出到 `public`，去「卡片预览与编辑」把对应卡片「隐私档位」单选改为 `public · 公开陌生人`，并点「恢复此卡（取消隐藏）」。`trusted` 档同理需要卡片 `privacy` 为 `trusted` 或 `public`（例外：卡 12 在有合格 trusted 记忆且未隐藏时会自动补一张第 12 卡壳）。
+- **导出中心显示「当前受众出卡 0 / 12」或卡片 HTML 只有标题**：这里的 `X / 12` 计数和「导出独立 HTML」「导出当前卡 PNG」「A5 小册」都只统计**四幕卡片**的放行结果。两张常见原因：① 所有卡 `privacy` 默认是 `self`（演示和所有新空白卡默认都是 `self`），而你选了 `public`；② 卡片被标了「隐藏」（`hidden: true`）。想导出某张卡到 `public`，去「卡片预览与编辑」把该卡「隐私档位」单选改为 `public · 公开陌生人`，并点「恢复此卡（取消隐藏）」。`trusted` 档同理（例外：卡 12 在有合格 trusted 记忆且未隐藏时会自动补一张第 12 卡壳）。**「导出 12 屏故事 HTML」不受这个计数为 0 的影响**：即使出卡 `0 / 12`，它仍会按所选受众生成固定 12 屏的 `public`/`trusted` 故事 H5（只是内容全部按该受众粗化/留白）。
 - **为什么在 `trusted` 下第 12 卡也导出了，但里面看不到某条记忆**：第 12 卡壳出现是因为有合格记忆（哪怕只有 1 条），而明细列表严格按 `getMemoriesForAudience` 过滤，未同意 `whoAlias`、`self` 可见、跳过或空正文的记忆会被单独挡在列表外，不代表它们从本地项目里丢了。
 - **PNG 下拉框里没有我想导出的那张卡**：下拉框「选择要绘制为分享图的卡片」只列当前受众放行的卡。先把受众切回 `self · 仅自己`，或提高那张卡的 `privacy` / 取消隐藏；按钮旁边若显示“当前受众下没有已放行的卡片”，也是同一个原因。如果当前卡在列表里但按钮置灰且文字是「正在绘制 PNG…」，稍等一两秒等 Canvas 绘制和 `toBlob` 完成。
 - **PNG 上的长句以 `…` 结尾、或卡 12 只画了前 5 个月**：Canvas 绘制有固定版面行数上限（常规卡 headline 3 行、正文 8 行；卡 12 记忆块最多 5 条，每条正文 2 行、超出省略号），底部提示去看 HTML/Markdown 完整版是设计好的。需要完整长文就用 HTML、Markdown 或 A5 PDF（A5 卡 12 记忆列表无 5 条上限）。
@@ -1121,5 +1251,5 @@ sha,repoId,authorName,authorEmail,authorLogin,authorTs,committerTs,pushTs,parent
 4. **MCC / 商户类别 ≠ 商品用途**：超市买电器、药房买日用品、综合电商混单不能只凭商户类目定性；现金与代付允许标 `unknownSource` / 商户空串，归入待确认而不猜用途。
 5. **权限快照 ≠ 批准结果**：`permissionMode` 只记为模式快照；allow 比例只认 `permission_decision` 事件里的明确 `allow` / `deny`。墙钟时长是区间并集，不等于专注工作时长。
 6. **尾标与名单决定证据强度，未知就保留未知**：`ci_bot` 剔除出归因分母；名单外的提交归 `unknown`，不写成“纯人类”；`Co-authored-by` 只影响协作尾标子统计（且尾标可漏写、可手填、可被 squash 丢弃）。不发布缺乏逐行可靠链路的“AI 代码行占比”。PR 未接入时明确标数据缺口，不把 0 个 PR 当成 0 贡献。
-7. **不推断敏感事实、不做因果断言**：不从医院/药房、鲜花/殡葬、房租、转账金额或深夜提交推断疾病、怀孕、丧亲、分手、孝心、懒惰或 burnout；默认描述为“同期出现 / 记录相邻”，机器不替人写“因为 / 所以 / 导致”的人生故事。
+7. **不推断敏感事实、不做因果断言**：不从医院/药房、鲜花/殡葬、房租、转账金额或深夜提交推断疾病、怀孕、丧亲、分手、孝心、懒惰或 burnout；默认描述为“同期出现 / 记录相邻”，机器不替人写“因为 / 所以 / 导致”的人生故事。落到 12 屏故事就是：夜间只陈述最晚一条真实动作发生的时间（白天更晚就写“夜里留白”，绝不写“还没睡”）；地点优先用显式 `city`、没有再退到常去商户，绝不猜城市；缺数据就整屏留白，不拿 0 冒充低谷。
 8. **人是最后的署名者**：候选关联可「同一事」「仅重合」「分摊或改归属」「拒绝并隐藏」并可撤销；项目可冬眠、光荣放下或 `not_planned` 合理关闭，没有烂尾羞辱榜；月度记忆可写、可跳过（不画低谷）、可删除回待补录、可留不挂证据的暗卡；卡片正文、隐私和隐藏完全由你决定。

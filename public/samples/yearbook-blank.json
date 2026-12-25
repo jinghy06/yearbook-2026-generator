@@ -50,6 +50,8 @@
   "memories": [],
   "links": [],
   "cardOverrides": [],
+  "storyPhotos": [],
+  "storyOverrides": [],
   "settings": {
     "quietThresholdDays": 180,
     "humanLogins": [],
