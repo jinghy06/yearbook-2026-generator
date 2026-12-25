@@ -79,4 +79,56 @@ describe('renderStoryHtml', () => {
     const byScenes = renderStoryHtml(scenes);
     expect(byScenes.match(/<section class="story-scene"/g)).toHaveLength(12);
   });
+
+  it('rejects non-self scenes-only calls in array and options forms and rebuilds data paths safely', () => {
+    const data = createFictionalSampleYearbook();
+    data.storyOverrides = [{ sceneId: 'cover', text: 'PRIVATE_OVERRIDE 23:59' }];
+    data.memories.push({
+      id: 'private-canary', month: 12, dateText: '2026-12-20', datePrecision: 'exact',
+      text: 'PRIVATE_MEMORY 23:59', linkedIds: [], visibility: 'self',
+      allowEvidenceLink: true, bystanderConsent: true,
+    });
+    const selfScenes = buildStoryScenes(data, 'self');
+    expect(JSON.stringify(selfScenes)).toContain('PRIVATE_OVERRIDE');
+
+    for (const audience of ['public', 'trusted'] as const) {
+      expect(() => renderStoryHtml(selfScenes, audience)).toThrow(/data|原始数据|受众/);
+      expect(() => renderStoryHtml({ scenes: selfScenes, audience })).toThrow(/data|原始数据|受众/);
+    }
+
+    const dataOutputs = [
+      renderStoryHtml(data, 'public'),
+      renderStoryHtml({ data, audience: 'public' }),
+      renderStoryHtml({ scenes: selfScenes, data, audience: 'public' }),
+      renderStoryHtml({ scenes: selfScenes, data, audience: 'trusted' }),
+    ];
+    for (const html of dataOutputs) {
+      expect(html.match(/<section class="story-scene"/g)).toHaveLength(12);
+      expect(html).not.toContain('PRIVATE_OVERRIDE');
+      expect(html).not.toContain('PRIVATE_MEMORY');
+      expect(html).not.toContain('23:59');
+    }
+  });
+
+  it('validates scenes-only calls for exactly 12 scenes in the fixed id/number order', () => {
+    const data = createFictionalSampleYearbook();
+    const selfScenes = buildStoryScenes(data, 'self');
+
+    expect(() => renderStoryHtml([], 'self')).toThrow(/12/);
+    expect(() => renderStoryHtml({ scenes: [], audience: 'self' })).toThrow(/12/);
+    expect(() => renderStoryHtml(selfScenes.slice(0, 11))).toThrow(/12/);
+    expect(() => renderStoryHtml({ scenes: [...selfScenes, { ...selfScenes[0] }] })).toThrow(/12/);
+
+    const swapped = [...selfScenes];
+    [swapped[0], swapped[1]] = [swapped[1], swapped[0]];
+    expect(() => renderStoryHtml(swapped)).toThrow(/12|顺序|id|number/);
+
+    const wrongNumber = selfScenes.map((s, i) => (i === 2 ? { ...s, number: 9 } : s));
+    expect(() => renderStoryHtml(wrongNumber)).toThrow(/12|顺序|id|number/);
+
+    const wrongId = selfScenes.map((s, i) => (i === 0 ? { ...s, id: 'night' as const } : s));
+    expect(() => renderStoryHtml({ scenes: wrongId })).toThrow(/12|顺序|id|number/);
+
+    expect(renderStoryHtml({ scenes: selfScenes, data, audience: 'self' }).match(/<section class="story-scene"/g)).toHaveLength(12);
+  });
 });

@@ -87,7 +87,7 @@ function ratioBucket(value: number | null): string {
 }
 
 function timeSlot(hour: number): string {
-  if (hour < 5) return '深夜时段';
+  if (hour < 6) return '深夜时段';
   if (hour < 9) return '早间时段';
   if (hour < 12) return '上午时段';
   if (hour < 14) return '午间时段';
@@ -167,7 +167,7 @@ function buildNightDraft(data: YearbookData, audience: PrivacyLevel): SceneDraft
   }
 
   const p = getZonedDateParts(latest.ts, latest.localTz);
-  const isNight = p.hour >= 22 || p.hour < 5;
+  const isNight = p.hour >= 22 || p.hour < 6;
   if (!isNight) {
     return {
       headline: '最晚的一条记录在白天，夜里留白。',
@@ -217,7 +217,6 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
     cardOverrides: data.cardOverrides.map((o) => (o.hidden ? { ...o, hidden: false } : o)),
   });
   const cardByNumber = new Map(cards.map((c) => [c.number, c]));
-  const c1 = cardByNumber.get(1);
   const c2 = cardByNumber.get(2);
   const c4 = cardByNumber.get(4);
   const c5 = cardByNumber.get(5);
@@ -236,12 +235,14 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
     .sort((a, b) => Date.parse(a.tsAuth) - Date.parse(b.tsAuth));
   const firstPurchase = nonEssentialSorted[0];
 
-  const nonBotCommits = data.gitCommits.filter(
-    (c) => !isBotCommit(c, data.settings) && inYear(c.authorTs, data.timeZone, data.year),
-  );
-  const humanPrompts = data.agentEvents.filter(
-    (e) => isHumanPromptEvent(e) && inYear(e.ts, e.localTz, data.year),
-  );
+  const nonBotCommits = data.gitCommits
+    .filter((c) => !isBotCommit(c, data.settings) && inYear(c.authorTs, data.timeZone, data.year))
+    .sort((a, b) => Date.parse(a.authorTs) - Date.parse(b.authorTs));
+  const humanPrompts = data.agentEvents
+    .filter((e) => isHumanPromptEvent(e) && inYear(e.ts, e.localTz, data.year))
+    .sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
+  const firstCommitEvent = nonBotCommits.find((c) => !(c.isFork && c.parents.length < 2));
+  const firstPromptEvent = humanPrompts.find((e) => Boolean(e.promptText?.trim()));
 
   const drafts: Record<StorySceneKey, SceneDraft> = {
     cover: (() => {
@@ -266,38 +267,50 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
     })(),
 
     beginning: (() => {
-      const firstNonEss = str(c1, 'firstNonEssentialDate');
-      const firstPrompt = str(c1, 'firstPromptDate');
-      const firstCommit = str(c1, 'firstCommitDate');
-      const anchorsFound = num(c1, 'anchorsFound') ?? [firstNonEss, firstPrompt, firstCommit].filter(Boolean).length;
-      const spanDays = num(c1, 'spanDays');
+      const dateOf = (iso: string, tz: string) => {
+        const p = getZonedDateParts(iso, tz);
+        return `${p.year}-${pad2(p.month)}-${pad2(p.day)}`;
+      };
+      const firstNonEss = firstPurchase ? dateOf(firstPurchase.tsAuth, firstPurchase.localTz) : null;
+      const firstPrompt = firstPromptEvent ? dateOf(firstPromptEvent.ts, firstPromptEvent.localTz) : null;
+      const firstCommit = firstCommitEvent ? dateOf(firstCommitEvent.authorTs, data.timeZone) : null;
+      const anchorsFound = [firstNonEss, firstPrompt, firstCommit].filter(Boolean).length;
+      const anchorTimes = [
+        ...(firstPurchase ? [Date.parse(firstPurchase.tsAuth)] : []),
+        ...(firstPromptEvent ? [Date.parse(firstPromptEvent.ts)] : []),
+        ...(firstCommitEvent ? [Date.parse(firstCommitEvent.authorTs)] : []),
+      ];
+      const spanDays = anchorTimes.length >= 2
+        ? Math.round(((Math.max(...anchorTimes) - Math.min(...anchorTimes)) / 86400000) * 10) / 10
+        : null;
+
       if (anchorsFound === 0) {
         return {
           headline: '年初的三个开头，还没在记录里出现。',
           lines: ['可以补一句那天做了什么，也可以空着。'],
           facts: [{ label: '锚点进度', value: '0 / 3' }],
-          status: 'awaiting_input',
+          status: 'awaiting_input' as const,
         };
       }
       const lines: string[] = [];
-      if (firstNonEss) {
+      if (firstNonEss && firstPurchase) {
         const when = audience === 'self' ? firstNonEss : coarseAnchorDate(firstNonEss, audience);
         const what =
-          audience === 'self' && firstPurchase
+          audience === 'self'
             ? firstPurchase.merchant || firstPurchase.category
-            : audience === 'trusted' ? firstPurchase?.category || '非刚需消费' : '一笔非刚需支出';
+            : audience === 'trusted' ? firstPurchase.category || '非刚需消费' : '一笔非刚需支出';
         lines.push(`首笔非刚需：${when} · ${what}`);
       }
       if (firstPrompt) lines.push(`第一条给 Agent 的话：${audience === 'self' ? firstPrompt : coarseAnchorDate(firstPrompt, audience)}`);
       if (firstCommit) lines.push(`首个有效提交：${audience === 'self' ? firstCommit : coarseAnchorDate(firstCommit, audience)}`);
 
       let headline: string;
-      if (firstNonEss) {
+      if (firstNonEss && firstPurchase) {
         const when = audience === 'self' ? firstNonEss : coarseAnchorDate(firstNonEss, audience);
         const what =
-          audience === 'self' && firstPurchase
+          audience === 'self'
             ? firstPurchase.merchant || firstPurchase.category
-            : audience === 'trusted' ? firstPurchase?.category || '非刚需' : '';
+            : audience === 'trusted' ? firstPurchase.category || '非刚需' : '';
         headline = what ? `${when}，第一笔非刚需花在${what}。` : `${when}，出现了第一笔非刚需支出。`;
       } else if (firstPrompt) {
         headline = `${audience === 'self' ? firstPrompt : coarseAnchorDate(firstPrompt, audience)}，第一次和 Agent 说了话。`;
@@ -311,8 +324,12 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
           { label: '锚点进度', value: `${anchorsFound} / 3` },
           ...(spanDays !== null && audience === 'self' ? [{ label: '首尾相隔', value: `${spanDays} 天` }] : []),
         ],
-        status: c1?.status ?? 'degraded_cases',
-        evidenceIds: c1?.evidenceIds ?? [],
+        status: (anchorsFound === 3 ? 'ready' : 'degraded_cases') as StoryCardStatus,
+        evidenceIds: unique([
+          ...(firstPurchase?.evidenceIds ?? []),
+          ...(firstPromptEvent?.evidenceIds ?? []),
+          ...(firstCommitEvent?.evidenceIds ?? []),
+        ]),
       };
     })(),
 

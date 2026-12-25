@@ -1,7 +1,7 @@
 import type { PrivacyLevel, StoryScene, YearbookData } from '../types/yearbook';
 import { escapeHtml } from './export';
 import { isSafeStoryPhotoSrc } from './import';
-import { buildStoryScenes } from './story';
+import { buildStoryScenes, STORY_SCENE_SPECS } from './story';
 
 const STORY_CSS = `
 :root{--paper:#F4F0E6;--ink:#171916;--rule:#C8BFAE;--red:#C83E2B;--green:#1D4E45;--muted:#5B5E57;}
@@ -92,6 +92,23 @@ function renderSceneHtml(scene: StoryScene, audience: PrivacyLevel): string {
 </section>`;
 }
 
+function assertFixedTwelveScenes(scenes: readonly StoryScene[]): void {
+  if (!Array.isArray(scenes) || scenes.length !== 12) {
+    throw new Error(`故事场景必须恰好为固定 12 屏，当前数量：${Array.isArray(scenes) ? scenes.length : '非数组'}`);
+  }
+  for (let i = 0; i < STORY_SCENE_SPECS.length; i += 1) {
+    const spec = STORY_SCENE_SPECS[i];
+    const scene = scenes[i];
+    if (!scene || scene.id !== spec.key || scene.number !== spec.number) {
+      throw new Error(`故事场景第 ${i + 1} 屏顺序/标识无效：应为 id="${spec.key}" number=${spec.number}，固定 12 屏顺序不可变`);
+    }
+  }
+}
+
+function failNonSelfScenesOnly(audience: PrivacyLevel): never {
+  throw new Error(`非 self 受众（${audience}）导出必须提供原始 data 按受众重建，不支持仅传 scenes`);
+}
+
 export function renderStoryHtml(
   input: RenderStoryHtmlOptions | YearbookData | readonly StoryScene[],
   audienceArg?: PrivacyLevel,
@@ -102,6 +119,8 @@ export function renderStoryHtml(
   let dataForNotice: YearbookData | undefined;
 
   if (Array.isArray(input)) {
+    if (audience !== 'self') failNonSelfScenesOnly(audience);
+    assertFixedTwelveScenes(input);
     scenes = input;
   } else if (isYearbookData(input)) {
     year = input.year;
@@ -114,20 +133,23 @@ export function renderStoryHtml(
       year = opts.data.year;
       dataForNotice = opts.data;
     }
-    if (opts.scenes && (audience === 'self' || !opts.data)) {
-      scenes = opts.scenes;
+    if (opts.scenes !== undefined) {
+      if (audience === 'self') {
+        assertFixedTwelveScenes(opts.scenes);
+        scenes = opts.scenes;
+      } else if (opts.data) {
+        scenes = buildStoryScenes(opts.data, audience);
+      } else {
+        failNonSelfScenesOnly(audience);
+      }
     } else if (opts.data) {
       scenes = buildStoryScenes(opts.data, audience);
     } else {
-      scenes = opts.scenes ?? [];
+      throw new Error('renderStoryHtml 需要提供原始 data 或固定 12 屏 scenes');
     }
   }
 
-  if (Array.isArray(input) && audience === 'public') {
-    scenes = scenes.map((s) => ({ ...s, photos: [], evidenceIds: [] }));
-  }
-
-  const effectiveScenes = scenes.slice(0, 12);
+  const effectiveScenes = scenes;
   const safeTitle = year ? `${year} 年度故事` : '年度故事';
   const audienceLabel = audience === 'self' ? '私享本地版' : audience === 'trusted' ? '指定朋友版' : '公网粗粒度版';
   const demoNotice = dataForNotice?.isFictionalDemo

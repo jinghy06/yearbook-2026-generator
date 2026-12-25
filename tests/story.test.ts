@@ -280,6 +280,53 @@ describe('buildStoryScenes', () => {
     expect(buildStoryScenes(data, 'public').flatMap((s) => s.photos)).toHaveLength(0);
   });
 
+  it('keeps beginning date, merchant/category and evidenceIds from the same safe transaction', () => {
+    const data = createEmptyYearbook(2026);
+    data.transactions.push(
+      makeTx('tx-hospital', '2026-01-02T09:00:00+08:00', {
+        merchant: '某医院', category: '医疗健康', essential: false, amountCents: 50000, evidenceIds: ['e-sensitive-first'],
+      }),
+      makeTx('tx-noodle', '2026-02-03T12:30:00+08:00', {
+        merchant: '巷口面馆', category: '餐饮', essential: false, evidenceIds: ['e-safe-noodle'],
+      }),
+    );
+    const beginning = buildStoryScenes(data, 'self')[1];
+    expect(beginning.headline).toContain('2026-02-03');
+    expect(beginning.headline).toContain('巷口面馆');
+    expect(beginning.headline).not.toContain('2026-01-02');
+    expect(JSON.stringify(beginning)).not.toContain('某医院');
+    expect(JSON.stringify(beginning)).not.toContain('e-sensitive-first');
+    expect(beginning.evidenceIds).toContain('e-safe-noodle');
+
+    const trusted = buildStoryScenes(data, 'trusted')[1];
+    expect(JSON.stringify(trusted)).not.toContain('某医院');
+    expect(JSON.stringify(trusted)).not.toContain('2026-01-02');
+  });
+
+  it('treats 22:00-05:59 as night and checks 04:59, 05:00, 05:59 and 06:00 boundaries', () => {
+    for (const [hhmm, isNight] of [
+      ['04:59', true],
+      ['05:00', true],
+      ['05:59', true],
+      ['06:00', false],
+    ] as const) {
+      const data = createEmptyYearbook(2026);
+      data.agentEvents.push(makeHumanPrompt(`p-${hhmm}`, `2026-12-20T${hhmm}:00+08:00`));
+      const night = buildStoryScenes(data, 'self')[3];
+      if (isNight) {
+        expect(night.headline, hhmm).toContain(hhmm);
+        expect(night.headline, hhmm).toContain('还在');
+        expect(night.status, hhmm).toBe('ready');
+      } else {
+        expect(night.headline, hhmm).not.toContain(hhmm);
+        expect(night.headline, hhmm).not.toContain('还在');
+        expect(night.status, hhmm).toBe('degraded_cases');
+      }
+      const trustedNight = buildStoryScenes(data, 'trusted')[3];
+      expect(JSON.stringify(trustedNight)).not.toMatch(/\d{2}:\d{2}/);
+    }
+  });
+
   it('ships a concise Chinese Agent extraction prompt covering 8 categories, evidence, null and confirmation', () => {
     const fs = (globalThis as unknown as {
       process: { getBuiltinModule: (name: string) => { readFileSync: (path: URL, encoding: string) => string } };
