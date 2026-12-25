@@ -838,6 +838,13 @@
       "capturedAt": "2026-12-31T20:00:00+08:00"
     },
     {
+      "id": "ev-tx-ordinary-noodle-may16",
+      "source": "bill",
+      "locator": "fictional-demo://bill/tx-ordinary-noodle-may16",
+      "parserVersion": "fictional-fixture/1.0.0",
+      "capturedAt": "2026-12-31T20:00:00+08:00"
+    },
+    {
       "id": "ev-dur-bike-buy",
       "source": "bill",
       "locator": "fictional-demo://receipt/dur-bike-buy",
@@ -2987,6 +2994,27 @@
       "capturedAt": "2026-12-31T20:00:00+08:00"
     },
     {
+      "id": "ev-ag-ordinary-prompt-may16",
+      "source": "agent",
+      "locator": "fictional-demo://session/ag-ordinary-prompt-may16",
+      "parserVersion": "fictional-fixture/1.0.0",
+      "capturedAt": "2026-12-31T20:00:00+08:00"
+    },
+    {
+      "id": "ev-ag-ordinary-edit-may16",
+      "source": "agent",
+      "locator": "fictional-demo://session/ag-ordinary-edit-may16",
+      "parserVersion": "fictional-fixture/1.0.0",
+      "capturedAt": "2026-12-31T20:00:00+08:00"
+    },
+    {
+      "id": "ev-ag-late-edit-2026-12-18",
+      "source": "agent",
+      "locator": "fictional-demo://session/ag-late-edit-2026-12-18",
+      "parserVersion": "fictional-fixture/1.0.0",
+      "capturedAt": "2026-12-31T20:00:00+08:00"
+    },
+    {
       "id": "ev-sha-1-0-fictional",
       "source": "git",
       "locator": "fictional-demo://git/sha-1-0-fictional",
@@ -3911,6 +3939,13 @@
       "capturedAt": "2026-12-31T20:00:00+08:00"
     },
     {
+      "id": "ev-sha-may16-ordinary-fictional",
+      "source": "git",
+      "locator": "fictional-demo://git/sha-may16-ordinary-fictional",
+      "parserVersion": "fictional-fixture/1.0.0",
+      "capturedAt": "2026-12-31T20:00:00+08:00"
+    },
+    {
       "id": "ev-proj-1",
       "source": "git",
       "locator": "fictional-demo://project/proj-1",
@@ -4090,6 +4125,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "上海",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4106,6 +4142,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "上海",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4122,6 +4159,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "上海",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4137,6 +4175,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "邻里商超（虚构）",
       "category": "日常食品",
+      "city": "上海",
       "essential": true,
       "accountId": "demo-wechat",
       "evidenceIds": [
@@ -4167,6 +4206,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "上海",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4183,6 +4223,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "上海",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4199,6 +4240,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "上海",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4214,6 +4256,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "邻里商超（虚构）",
       "category": "日常食品",
+      "city": "上海",
       "essential": true,
       "accountId": "demo-wechat",
       "evidenceIds": [
@@ -4276,6 +4319,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "上海",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4292,6 +4336,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "上海",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4308,6 +4353,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "上海",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4323,6 +4369,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "邻里商超（虚构）",
       "category": "日常食品",
+      "city": "上海",
       "essential": true,
       "accountId": "demo-wechat",
       "evidenceIds": [
@@ -4353,6 +4400,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "上海",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4369,6 +4417,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "上海",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4385,6 +4434,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "街角另一间咖啡铺（虚构）",
       "category": "咖啡与茶饮",
+      "city": "上海",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4400,6 +4450,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "邻里商超（虚构）",
       "category": "日常食品",
+      "city": "上海",
       "essential": true,
       "accountId": "demo-wechat",
       "evidenceIds": [
@@ -4462,6 +4513,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "杭州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4478,6 +4530,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "杭州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4494,6 +4547,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "杭州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4509,6 +4563,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "邻里商超（虚构）",
       "category": "日常食品",
+      "city": "杭州",
       "essential": true,
       "accountId": "demo-wechat",
       "evidenceIds": [
@@ -4539,6 +4594,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "杭州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4555,6 +4611,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "杭州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4571,6 +4628,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "杭州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4586,6 +4644,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "邻里商超（虚构）",
       "category": "日常食品",
+      "city": "杭州",
       "essential": true,
       "accountId": "demo-wechat",
       "evidenceIds": [
@@ -4648,6 +4707,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "杭州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4664,6 +4724,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "杭州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4680,6 +4741,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "杭州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4695,6 +4757,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "邻里商超（虚构）",
       "category": "日常食品",
+      "city": "杭州",
       "essential": true,
       "accountId": "demo-wechat",
       "evidenceIds": [
@@ -4725,6 +4788,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "杭州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4741,6 +4805,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "杭州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4757,6 +4822,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "街角另一间咖啡铺（虚构）",
       "category": "咖啡与茶饮",
+      "city": "杭州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4772,6 +4838,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "邻里商超（虚构）",
       "category": "日常食品",
+      "city": "杭州",
       "essential": true,
       "accountId": "demo-wechat",
       "evidenceIds": [
@@ -4834,6 +4901,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "苏州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4850,6 +4918,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "苏州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4866,6 +4935,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "苏州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4881,6 +4951,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "邻里商超（虚构）",
       "category": "日常食品",
+      "city": "苏州",
       "essential": true,
       "accountId": "demo-wechat",
       "evidenceIds": [
@@ -4911,6 +4982,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "苏州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4927,6 +4999,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "苏州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4943,6 +5016,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "苏州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -4958,6 +5032,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "邻里商超（虚构）",
       "category": "日常食品",
+      "city": "苏州",
       "essential": true,
       "accountId": "demo-wechat",
       "evidenceIds": [
@@ -5020,6 +5095,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "苏州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -5036,6 +5112,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "苏州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -5052,6 +5129,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "苏州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -5067,6 +5145,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "邻里商超（虚构）",
       "category": "日常食品",
+      "city": "苏州",
       "essential": true,
       "accountId": "demo-wechat",
       "evidenceIds": [
@@ -5097,6 +5176,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "苏州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -5113,6 +5193,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "晨光咖啡（虚构）",
       "category": "咖啡与茶饮",
+      "city": "苏州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -5129,6 +5210,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "街角另一间咖啡铺（虚构）",
       "category": "咖啡与茶饮",
+      "city": "苏州",
       "essential": false,
       "accountId": "demo-alipay",
       "evidenceIds": [
@@ -5144,6 +5226,7 @@
       "localTz": "Asia/Shanghai",
       "merchant": "邻里商超（虚构）",
       "category": "日常食品",
+      "city": "苏州",
       "essential": true,
       "accountId": "demo-wechat",
       "evidenceIds": [
@@ -5823,6 +5906,22 @@
         "ev-tx-rent-neutral"
       ],
       "essential": true
+    },
+    {
+      "id": "tx-ordinary-noodle-may16",
+      "kind": "purchase",
+      "amountCents": 3200,
+      "currency": "CNY",
+      "tsAuth": "2026-05-16T12:40:00+08:00",
+      "localTz": "Asia/Shanghai",
+      "merchant": "河畔面馆（虚构）",
+      "category": "餐饮",
+      "city": "杭州",
+      "essential": true,
+      "accountId": "demo-wechat",
+      "evidenceIds": [
+        "ev-tx-ordinary-noodle-may16"
+      ]
     }
   ],
   "agentEvents": [
@@ -10578,6 +10677,55 @@
       "evidenceIds": [
         "ev-ag-noise-side-12"
       ]
+    },
+    {
+      "id": "ag-ordinary-prompt-may16",
+      "kind": "prompt",
+      "sessionId": "ses-may16-ordinary",
+      "ts": "2026-05-16T15:10:00+08:00",
+      "localTz": "Asia/Shanghai",
+      "sourceTool": "demo-cli",
+      "taskId": "task-5-ordinary",
+      "taskLayer": "coding",
+      "inputKind": "human",
+      "promptText": "帮我把页面按钮的间距调舒服一点（虚构）",
+      "evidenceIds": [
+        "ev-ag-ordinary-prompt-may16"
+      ]
+    },
+    {
+      "id": "ag-ordinary-edit-may16",
+      "kind": "tool_call",
+      "sessionId": "ses-may16-ordinary",
+      "ts": "2026-05-16T15:24:00+08:00",
+      "localTz": "Asia/Shanghai",
+      "sourceTool": "demo-cli",
+      "taskId": "task-5-ordinary",
+      "taskLayer": "coding",
+      "toolName": "Edit",
+      "argsFingerprint": "may16-button-spacing",
+      "outcome": "success",
+      "durationMs": 32000,
+      "evidenceIds": [
+        "ev-ag-ordinary-edit-may16"
+      ]
+    },
+    {
+      "id": "ag-late-edit-2026-12-18",
+      "kind": "tool_call",
+      "sessionId": "ses-dec18-late",
+      "ts": "2026-12-18T23:47:00+08:00",
+      "localTz": "Asia/Shanghai",
+      "sourceTool": "demo-cli",
+      "taskId": "task-12-late-edit",
+      "taskLayer": "coding",
+      "toolName": "Edit",
+      "argsFingerprint": "fictional-late-edit-1218",
+      "outcome": "success",
+      "durationMs": 38000,
+      "evidenceIds": [
+        "ev-ag-late-edit-2026-12-18"
+      ]
     }
   ],
   "gitCommits": [
@@ -14110,6 +14258,30 @@
       "evidenceIds": [
         "ev-merge-12-fictional"
       ]
+    },
+    {
+      "sha": "sha-may16-ordinary-fictional",
+      "repoId": "repo-beta",
+      "authorName": "演示作者",
+      "authorLogin": "demo-author",
+      "authorEmail": "demo@example.invalid",
+      "authorTs": "2026-05-16T18:25:00+08:00",
+      "committerTs": "2026-05-16T18:25:00+08:00",
+      "parents": [
+        "parent-may16"
+      ],
+      "message": "fix: 调整按钮间距（虚构）",
+      "trailers": [],
+      "files": [
+        {
+          "path": "src/button.css",
+          "added": 6,
+          "deleted": 3
+        }
+      ],
+      "evidenceIds": [
+        "ev-sha-may16-ordinary-fictional"
+      ]
     }
   ],
   "gitPullRequests": [],
@@ -14326,7 +14498,7 @@
       "month": 1,
       "dateText": "2026-01",
       "datePrecision": "month",
-      "text": "虚构补录示例（1 月）：把窗台上的旧杯子挪到了书桌右手边。",
+      "text": "新年第一天没设闹钟，醒来先把窗打开了。",
       "linkedIds": [
         "ev-mem-1"
       ],
@@ -14343,7 +14515,7 @@
       "month": 2,
       "dateText": "2026-02",
       "datePrecision": "month",
-      "text": "虚构补录示例（2 月）：把窗台上的旧杯子挪到了书桌右手边。",
+      "text": "下雨忘带伞，在地铁口多站了十分钟。",
       "linkedIds": [
         "ev-mem-2"
       ],
@@ -14376,7 +14548,7 @@
       "month": 4,
       "dateText": "2026-04",
       "datePrecision": "month",
-      "text": "虚构补录示例（4 月）：把窗台上的旧杯子挪到了书桌右手边。",
+      "text": "路过花店，给自己带回了一小把洋桔梗。",
       "linkedIds": [
         "ev-mem-4"
       ],
@@ -14393,7 +14565,7 @@
       "month": 5,
       "dateText": "2026-05",
       "datePrecision": "month",
-      "text": "虚构补录示例（5 月）：把窗台上的旧杯子挪到了书桌右手边。",
+      "text": "把用了很久的耳机套换成了新的。",
       "linkedIds": [
         "ev-mem-5"
       ],
@@ -14424,7 +14596,7 @@
       "month": 7,
       "dateText": "2026-07",
       "datePrecision": "month",
-      "text": "虚构补录示例（7 月）：把窗台上的旧杯子挪到了书桌右手边。",
+      "text": "傍晚绕着小区多走了一圈，风比前阵子凉了一点。",
       "linkedIds": [
         "ev-mem-7"
       ],
@@ -14441,7 +14613,7 @@
       "month": 8,
       "dateText": "2026-08",
       "datePrecision": "month",
-      "text": "虚构补录示例（8 月）：把窗台上的旧杯子挪到了书桌右手边。",
+      "text": "把冰箱里剩下的番茄煮成了一锅汤。",
       "linkedIds": [
         "ev-mem-8"
       ],
@@ -14474,7 +14646,7 @@
       "month": 10,
       "dateText": "2026-10",
       "datePrecision": "month",
-      "text": "虚构补录示例（10 月）：把窗台上的旧杯子挪到了书桌右手边。",
+      "text": "旧相机送出去之前，擦了一遍镜头盖。",
       "linkedIds": [
         "ev-mem-10"
       ],
@@ -14491,7 +14663,7 @@
       "month": 11,
       "dateText": "2026-11",
       "datePrecision": "month",
-      "text": "虚构补录示例（11 月）：把窗台上的旧杯子挪到了书桌右手边。",
+      "text": "周末下午什么也没安排，晒了会儿太阳。",
       "linkedIds": [
         "ev-mem-11"
       ],
@@ -14508,7 +14680,7 @@
       "month": 12,
       "dateText": "2026-12",
       "datePrecision": "month",
-      "text": "虚构补录示例（12 月）：把窗台上的旧杯子挪到了书桌右手边。",
+      "text": "把窗台上的旧杯子挪到了书桌右手边。",
       "linkedIds": [
         "ev-mem-12"
       ],
