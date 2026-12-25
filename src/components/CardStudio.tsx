@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from 'react';
-import { DEFAULT_USER_TEXT_PLACEHOLDER, PROJECT_STATE_LABELS } from '../lib/cards';
+import { DEFAULT_USER_TEXT_PLACEHOLDER, getMemoriesForAudience, PROJECT_STATE_LABELS } from '../lib/cards';
 import {
   PRIVACY_OPTIONS,
   STATUS_BADGE,
@@ -7,7 +7,7 @@ import {
   type StudioAction,
 } from '../hooks/studioState';
 import type { PrivacyLevel, StoryCard, YearbookData } from '../types/yearbook';
-import { LegendShape, PrivacyBadge, StatusBadge, TagBadge } from './common';
+import { LegendShape, MemoryList, PrivacyBadge, StatusBadge, TagBadge } from './common';
 
 export interface CardStudioProps {
   data: YearbookData;
@@ -213,6 +213,14 @@ export default function CardStudio({ data, cards, selectedCardId, onDispatch, on
             {showBoth || side === 'front' ? frontPanel : null}
             {showBoth || side === 'back' ? backPanel : null}
           </div>
+
+          {card.number === 12 ? (
+            <section className="panel-card card-12-memory-preview" aria-label="第 12 卡补录明细预览">
+              <h4>十二个月补录明细（本人预览）</h4>
+              <p className="field-hint">本人预览展示全部补录与暗卡；导出时按各条记忆的可见范围、旁观者同意与受众档位过滤。</p>
+              <MemoryList memories={getMemoriesForAudience(data.memories, 'self')} />
+            </section>
+          ) : null}
         </div>
 
         <aside className="card-editor-panel" aria-labelledby="card-editor-heading">

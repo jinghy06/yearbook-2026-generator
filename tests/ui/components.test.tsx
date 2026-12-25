@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
+import { vi } from 'vitest';
 import appTsx from '../../src/App.tsx?raw';
 import mainTsx from '../../src/main.tsx?raw';
 
@@ -25,7 +26,7 @@ import DataWorkbench from '../../src/components/DataWorkbench';
 import ManualEntry from '../../src/components/ManualEntry';
 import ExportCenter from '../../src/components/ExportCenter';
 import PrintBooklet from '../../src/components/PrintBooklet';
-import { ConfirmDiscardDialog } from '../../src/components/common';
+import { ConfirmDiscardDialog, handleDialogKeydown } from '../../src/components/common';
 import { applyCardOverride, getStudioCards } from '../../src/hooks/studioState';
 import type { PrivacyLevel } from '../../src/types/yearbook';
 
@@ -267,15 +268,81 @@ describe('UI component rendering and accessibility contracts', () => {
     expect(publicHtml).toContain('本人签名档按受众白名单重新生成');
   });
 
-  it('ConfirmDiscardDialog exposes accessible alertdialog with backup, discard and cancel actions', () => {
+  it('ConfirmDiscardDialog uses native dialog with modal labels, actions and backdrop styles', () => {
     const html = renderToStaticMarkup(
       <ConfirmDiscardDialog label="导入项目 JSON" onConfirm={noop} onCancel={noop} onBackupAndConfirm={noop} />,
     );
-    expect(html).toContain('role="alertdialog"');
-    expect(html).toContain('aria-modal="true"');
+    expect(html).toContain('<dialog');
+    expect(html).toContain('confirm-dialog');
+    expect(html).toContain('aria-labelledby="confirm-discard-title"');
+    expect(html).toContain('aria-describedby="confirm-discard-desc"');
     expect(html).toContain('先导出项目 JSON 备份并继续');
     expect(html).toContain('不备份，直接替换');
     expect(html).toContain('取消，保留当前修改');
+  });
+
+  it('handleDialogKeydown executes Escape cancel and Tab/Shift+Tab focus cycling with focus calls', () => {
+    const focusables = [{ focus: vi.fn() }, { focus: vi.fn() }, { focus: vi.fn() }];
+    const onCancel = vi.fn();
+
+    const escPrevent = vi.fn();
+    handleDialogKeydown({ key: 'Escape', shiftKey: false, preventDefault: escPrevent }, focusables, 1, onCancel);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(escPrevent).toHaveBeenCalledTimes(1);
+
+    const tabPrevent = vi.fn();
+    handleDialogKeydown({ key: 'Tab', shiftKey: false, preventDefault: tabPrevent }, focusables, 2, onCancel);
+    expect(tabPrevent).toHaveBeenCalledTimes(1);
+    expect(focusables[0].focus).toHaveBeenCalledTimes(1);
+
+    handleDialogKeydown({ key: 'Tab', shiftKey: true, preventDefault: vi.fn() }, focusables, 0, onCancel);
+    expect(focusables[2].focus).toHaveBeenCalledTimes(1);
+
+    handleDialogKeydown({ key: 'Tab', shiftKey: false, preventDefault: vi.fn() }, focusables, 0, onCancel);
+    expect(focusables[1].focus).toHaveBeenCalledTimes(1);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('DataWorkbench blocks CSV import while demo is active and offers explicit demo-to-real conversion', () => {
+    const demo = createFictionalSampleYearbook();
+    const html = renderToStaticMarkup(
+      <DataWorkbench
+        data={demo}
+        csvReports={{}}
+        onDispatch={noopDispatch}
+        onImportJsonText={noop}
+        onError={noop}
+      />,
+    );
+    expect(html).toContain('清除演示并转为真实年结');
+    expect(html).toContain('虚构演示');
+    expect((html.match(/解析并合并[^<]*<\/button>/g) ?? []).length).toBe(3);
+    expect(html).toContain('disabled=""');
+  });
+
+  it('A5 screen preview renders a visible on-screen PrintBooklet section when enabled', () => {
+    const data = createFictionalSampleYearbook();
+    const rawCards = generateStoryCards(data);
+    const allCards = getStudioCards(data);
+    const previewHtml = renderToStaticMarkup(
+      <ExportCenter
+        data={data} rawCards={rawCards} allCards={allCards}
+        audience="self" preferredCardId="card-01" screenPreview={true}
+        onAudienceChange={noop} onToggleScreenPreview={noop} onDispatch={noopDispatch}
+      />,
+    );
+    expect(previewHtml).toContain('aria-label="A5 版式屏幕预览"');
+    expect(previewHtml).toContain('print-booklet-wrap is-screen-preview');
+    expect(previewHtml).toContain('A5 BOOKLET');
+
+    const closedHtml = renderToStaticMarkup(
+      <ExportCenter
+        data={data} rawCards={rawCards} allCards={allCards}
+        audience="self" preferredCardId="card-01" screenPreview={false}
+        onAudienceChange={noop} onToggleScreenPreview={noop} onDispatch={noopDispatch}
+      />,
+    );
+    expect(closedHtml).not.toContain('print-booklet-wrap is-screen-preview');
   });
 });
 
@@ -315,5 +382,12 @@ describe('security and privacy source audit', () => {
     expect(css).toContain('min-height: 48px');
     expect(css).not.toContain('@import');
     expect(css).not.toMatch(/fonts\.googleapis|fonts\.gstatic/);
+
+    const printStart = css.indexOf('@media print');
+    expect(printStart).toBeGreaterThan(0);
+    const screenCss = css.slice(0, printStart);
+    expect(screenCss).toMatch(/\.print-booklet-wrap\.is-screen-preview\s*\{[^}]*display:\s*block/);
+    expect(screenCss).toMatch(/dialog\.confirm-dialog|\.confirm-dialog\s*\{[^}]*border/);
+    expect(screenCss).toContain('::backdrop');
   });
 });

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { PROJECT_STATE_LABELS } from '../lib/cards';
+import { currentDateInTimeZone, zonedDateToIso } from '../hooks/studioState';
 import {
   DATE_PRECISION_LABEL,
   LINK_METHOD_LABEL,
@@ -180,7 +181,7 @@ function MemoryEditor({ data, month, existing, onDispatch }: MemoryEditorProps) 
           </select>
         </div>
         <div className="field-group">
-          <label htmlFor="memory-caption" className="field-label">票贴短标题（可选）</label>
+          <label htmlFor="memory-caption" className="field-label">月度标题（票贴短标题，可选）</label>
           <input id="memory-caption" name="caption" type="text" value={caption} onChange={(e) => setCaption(e.target.value)} />
         </div>
       </div>
@@ -234,7 +235,6 @@ function MemoryEditor({ data, month, existing, onDispatch }: MemoryEditorProps) 
 const CLAIM_BUTTONS: ReadonlyArray<{ claim: ProjectClaimAction; label: string }> = [
   { claim: 'hibernating', label: '冬眠' },
   { claim: 'laid_down', label: '光荣放下' },
-  { claim: 'restart', label: '重启 / 回来干活' },
   { claim: 'rule', label: '交回规则判定' },
 ];
 
@@ -247,7 +247,9 @@ export default function ManualEntry({ data, selectedMonth, onDispatch, initialSu
   const [shareError, setShareError] = useState('');
 
   const [newProjName, setNewProjName] = useState('');
-  const [newProjDate, setNewProjDate] = useState(`${data.year}-06-01`);
+  const [newProjDate, setNewProjDate] = useState(() => currentDateInTimeZone(data.timeZone, data.year));
+  const [newProjLastDate, setNewProjLastDate] = useState(() => currentDateInTimeZone(data.timeZone, data.year));
+  const [restartDates, setRestartDates] = useState<Record<string, string>>({});
   const [newProjRepo, setNewProjRepo] = useState('');
   const [projError, setProjError] = useState('');
 
@@ -302,29 +304,30 @@ export default function ManualEntry({ data, selectedMonth, onDispatch, initialSu
       setProjError('请填写项目名称。');
       return;
     }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(newProjDate)) {
-      setProjError('创建日期须为 YYYY-MM-DD。');
-      return;
+    try {
+      const createdAt = zonedDateToIso(newProjDate, data.timeZone);
+      const lastActiveAt = zonedDateToIso(newProjLastDate, data.timeZone);
+      setProjError('');
+      const slug = newProjName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'item';
+      let id = `proj-manual-${slug}-${data.projects.length + 1}`;
+      let n = 2;
+      while (data.projects.some((p) => p.id === id)) id = `proj-manual-${slug}-${n++}`;
+      onDispatch({
+        type: 'add-project',
+        project: {
+          id,
+          name: newProjName.trim(),
+          createdAt,
+          lastActiveAt,
+          restartCount: 0,
+          evidenceIds: [],
+          ...(newProjRepo.trim() ? { repoId: newProjRepo.trim() } : {}),
+        },
+      });
+      setNewProjName('');
+    } catch (err) {
+      setProjError(err instanceof Error ? err.message : String(err));
     }
-    setProjError('');
-    const slug = newProjName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'item';
-    let id = `proj-manual-${slug}-${data.projects.length + 1}`;
-    let n = 2;
-    while (data.projects.some((p) => p.id === id)) id = `proj-manual-${slug}-${n++}`;
-    const createdAt = `${newProjDate}T09:00:00+08:00`;
-    onDispatch({
-      type: 'add-project',
-      project: {
-        id,
-        name: newProjName.trim(),
-        createdAt,
-        lastActiveAt: createdAt,
-        restartCount: 0,
-        evidenceIds: [],
-        ...(newProjRepo.trim() ? { repoId: newProjRepo.trim() } : {}),
-      },
-    });
-    setNewProjName('');
   };
 
   const submitManualLink = () => {
@@ -450,9 +453,13 @@ export default function ManualEntry({ data, selectedMonth, onDispatch, initialSu
                 <input id="new-proj-name" name="projectName" type="text" value={newProjName} onChange={(e) => setNewProjName(e.target.value)} />
               </div>
               <div className="field-group">
-                <label htmlFor="new-proj-date" className="field-label">创建日期（YYYY-MM-DD）</label>
+                <label htmlFor="new-proj-date" className="field-label">创建日期（{data.timeZone} 00:00 保存）</label>
                 <input id="new-proj-date" name="projectCreatedDate" type="date" value={newProjDate} onChange={(e) => setNewProjDate(e.target.value)} />
               </div>
+            </div>
+            <div className="field-group">
+              <label htmlFor="new-proj-last-date" className="field-label">最近活跃日期（{data.timeZone} 00:00 保存）</label>
+              <input id="new-proj-last-date" name="projectLastActiveDate" type="date" value={newProjLastDate} onChange={(e) => setNewProjLastDate(e.target.value)} />
             </div>
             <div className="field-group">
               <label htmlFor="new-proj-repo" className="field-label">关联仓库 ID（可选）</label>
@@ -492,6 +499,32 @@ export default function ManualEntry({ data, selectedMonth, onDispatch, initialSu
                         {btn.label}
                       </button>
                     ))}
+                  </div>
+                  <div className="restart-box">
+                    <label htmlFor={`restart-date-${project.id}`} className="field-label">
+                      重启日期（按 {data.timeZone} 当日 00:00 保存）
+                    </label>
+                    <div className="restart-input-row">
+                      <input
+                        id={`restart-date-${project.id}`}
+                        name={`restartDate-${project.id}`}
+                        type="date"
+                        value={restartDates[project.id] ?? currentDateInTimeZone(data.timeZone, data.year)}
+                        onChange={(e) => setRestartDates((prev) => ({ ...prev, [project.id]: e.target.value }))}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-small"
+                        onClick={() => onDispatch({
+                          type: 'claim-project',
+                          projectId: project.id,
+                          claim: 'restart',
+                          activeDate: restartDates[project.id] ?? currentDateInTimeZone(data.timeZone, data.year),
+                        })}
+                      >
+                        重启 / 回来干活
+                      </button>
+                    </div>
                   </div>
                   <label className="checkbox-inline">
                     <input

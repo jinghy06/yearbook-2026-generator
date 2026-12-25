@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   downloadTextFile,
   exportProjectJson,
-  prepareCardsForAudience,
+  prepareCardsForAudienceWithMemories,
   privacyAllows,
   renderMarkdownExport,
   renderStandaloneHtml,
@@ -17,7 +17,7 @@ import {
 import { PRIVACY_OPTIONS, type StudioAction } from '../hooks/studioState';
 import type { PrivacyLevel, StoryCard, YearbookData } from '../types/yearbook';
 import { PrivacyBadge, StatusBadge } from './common';
-import { AUDIENCE_LABEL } from './PrintBooklet';
+import PrintBooklet, { AUDIENCE_LABEL } from './PrintBooklet';
 
 export interface ExportCenterProps {
   data: YearbookData;
@@ -42,7 +42,7 @@ export default function ExportCenter({
   onToggleScreenPreview,
   onDispatch,
 }: ExportCenterProps) {
-  const audienceCards = useMemo(() => prepareCardsForAudience(rawCards, audience), [rawCards, audience]);
+  const audienceCards = useMemo(() => prepareCardsForAudienceWithMemories(data, rawCards, audience), [data, rawCards, audience]);
   const [pngCardId, setPngCardId] = useState(preferredCardId);
   const [notice, setNotice] = useState('');
   const [pngError, setPngError] = useState('');
@@ -56,11 +56,15 @@ export default function ExportCenter({
     const canvas = canvasRef.current;
     if (!canvas) return;
     try {
-      drawShareCard(canvas, pngCard, { demoLabel: data.isFictionalDemo ? '虚构演示' : undefined });
+      drawShareCard(canvas, pngCard, {
+        demoLabel: data.isFictionalDemo ? '虚构演示' : undefined,
+        data,
+        audience,
+      });
     } catch {
       // Canvas preview unavailable (e.g. non-DOM test environment); export button surfaces errors explicitly.
     }
-  }, [pngCard, data.isFictionalDemo]);
+  }, [pngCard, data, audience]);
 
   const hiddenCount = allCards.filter((card) => {
     const rawOverride = data.cardOverrides.find((o) => o.cardId === card.id);
@@ -97,7 +101,11 @@ export default function ExportCenter({
         throw new Error('当前受众下没有可导出的卡片。请切换受众档位，或将某张卡提升为对应隐私档位。');
       }
       const canvas = canvasRef.current;
-      drawShareCard(canvas, pngCard, { demoLabel: data.isFictionalDemo ? '虚构演示' : undefined });
+      drawShareCard(canvas, pngCard, {
+        demoLabel: data.isFictionalDemo ? '虚构演示' : undefined,
+        data,
+        audience,
+      });
       const blob = await canvasToPngBlob(canvas);
       downloadShareCardPng(blob, `${data.year}-NO${String(pngCard.number).padStart(2, '0')}-1080x1920.png`);
       setNotice(`第 ${pngCard.number} 卡《${pngCard.title}》1080×1920 PNG 已生成下载。`);
@@ -271,6 +279,16 @@ export default function ExportCenter({
           </table>
         </div>
       </section>
+
+      {screenPreview ? (
+        <section className="panel-card a5-screen-preview-panel" aria-label="A5 版式屏幕预览">
+          <div className="section-heading-row">
+            <h3>A5 版式屏幕预览</h3>
+            <span className="mono-tag">与打印输出同一投影与分页组件</span>
+          </div>
+          <PrintBooklet data={data} cards={rawCards} audience={audience} screenPreview />
+        </section>
+      ) : null}
 
       <div className="export-notice-bar" aria-live="polite" role="status">
         {notice ? <p>{notice}</p> : <p className="field-hint">所有导出均在本地内存生成 Blob 后触发浏览器下载，不会向服务器发送任何内容。</p>}

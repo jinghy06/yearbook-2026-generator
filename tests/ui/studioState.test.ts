@@ -13,6 +13,7 @@ import {
   mergeCsvIntoData,
   studioReducer,
   validateMetaInput,
+  zonedDateToIso,
   type StudioState,
 } from '../../src/hooks/studioState';
 import type { CrossSourceLink, MonthlyMemory } from '../../src/types/yearbook';
@@ -324,7 +325,7 @@ describe('manual supplementation and claims alter story cards and pass schema ro
     expect(cardAfterLayDown.metrics.stateLaidDown).toBe(1);
     expect(cardAfterLayDown.metrics.stateHibernating).toBe(0);
 
-    state = studioReducer(state, { type: 'claim-project', projectId: 'proj-a', claim: 'restart' });
+    state = studioReducer(state, { type: 'claim-project', projectId: 'proj-a', claim: 'restart', activeDate: '2026-12-20' });
     expect(generateStoryCards(state.data)[7].metrics.stateRestarted).toBe(1);
 
     state = studioReducer(state, { type: 'claim-project', projectId: 'proj-a', claim: 'rule' });
@@ -383,5 +384,106 @@ describe('manual supplementation and claims alter story cards and pass schema ro
     expect(generateStoryCards(state.data)[3].metrics.userPickedCount).toBe(beforePicked + 1);
     state = studioReducer(state, { type: 'set-review-verdict', transactionId: txId, verdict: undefined });
     expect(generateStoryCards(state.data)[3].metrics.userPickedCount).toBe(beforePicked);
+  });
+});
+
+describe('R1 P1-1 demo-to-real isolation for CSV imports', () => {
+  const oneTxCsv = csvLines(TX_HEADERS, [
+    { id: 'real-tx-1', kind: 'purchase', amount: '35.00', currency: 'CNY', tsAuth: '2026-04-02T12:00:00+08:00', localTz: 'Asia/Shanghai', category: '午餐', merchant: '真实小馆', accountId: 'real-acct' },
+  ]);
+
+  it('refuses direct CSV merge on a fictional demo dataset at pure function and reducer levels', () => {
+    const demo = createFictionalSampleYearbook();
+    const direct = mergeCsvIntoData(demo, 'transactions', oneTxCsv, 'real.csv');
+    expect(direct.data).toBeUndefined();
+    expect(direct.report.ok).toBe(false);
+    expect(direct.report.message).toContain('虚构演示');
+
+    let state: StudioState = { ...createInitialStudioState(), entered: true, data: demo };
+    const beforeTx = demo.transactions.length;
+    state = studioReducer(state, { type: 'merge-csv', kind: 'transactions', text: oneTxCsv, filename: 'real.csv' });
+    expect(state.data.transactions).toHaveLength(beforeTx);
+    expect(state.data.isFictionalDemo).toBe(true);
+    expect(state.csvReports.transactions?.ok).toBe(false);
+    expect(state.csvReports.transactions?.issues.some((i) => i.path === 'demo')).toBe(true);
+  });
+
+  it('explicit convert-demo-to-real clears demo records/overrides, and CSV import then creates pure real yearbook', () => {
+    const demo = createFictionalSampleYearbook();
+    let state: StudioState = { ...createInitialStudioState(), entered: true, data: demo, dirty: false };
+
+    state = studioReducer(state, { type: 'convert-demo-to-real' });
+    expect(state.data.isFictionalDemo).toBe(false);
+    expect(state.data.demoNotice).toBeUndefined();
+    expect(state.data.transactions).toHaveLength(0);
+    expect(state.data.memories).toHaveLength(0);
+    expect(state.data.cardOverrides).toHaveLength(0);
+    expect(state.data.year).toBe(demo.year);
+    expect(state.data.timeZone).toBe(demo.timeZone);
+
+    state = studioReducer(state, { type: 'merge-csv', kind: 'transactions', text: oneTxCsv, filename: 'real.csv' });
+    expect(state.data.transactions).toHaveLength(1);
+    expect(state.data.transactions[0].id).toBe('real-tx-1');
+    expect(state.data.isFictionalDemo).toBe(false);
+    expect(state.csvReports.transactions?.ok).toBe(true);
+    expect(validateYearbookData(state.data).ok).toBe(true);
+  });
+
+  it('convert-demo-to-real is guarded by dirty confirmation so unsaved demo edits are not silently dropped', () => {
+    let state: StudioState = { ...createInitialStudioState(), entered: true, data: createFictionalSampleYearbook() };
+    state = studioReducer(state, { type: 'set-card-user-text', cardId: 'card-01', userText: '未导出的修改' });
+    expect(state.dirty).toBe(true);
+
+    state = studioReducer(state, { type: 'request-convert-demo' });
+    expect(state.pendingReplacement).not.toBeNull();
+    expect(state.data.isFictionalDemo).toBe(true);
+
+    state = studioReducer(state, { type: 'confirm-replace' });
+    expect(state.data.isFictionalDemo).toBe(false);
+    expect(state.data.transactions).toHaveLength(0);
+    expect(state.dirty).toBe(false);
+  });
+});
+
+describe('R1 P2-1 project restart and creation use explicit user date in workbook timezone', () => {
+  it('zonedDateToIso converts a local calendar date to correct UTC offset for the workbook timeZone', () => {
+    expect(zonedDateToIso('2026-11-15', 'Asia/Shanghai')).toBe('2026-11-15T00:00:00+08:00');
+    expect(zonedDateToIso('2026-11-15', 'America/New_York')).not.toBe(zonedDateToIso('2026-11-15', 'Asia/Shanghai'));
+    expect(zonedDateToIso('2026-11-15', 'America/New_York')).toBe('2026-11-15T00:00:00-05:00');
+  });
+
+  it('restart requires explicit activeDate and never writes fixed 12-20 timestamps', () => {
+    let data = createEmptyYearbook(2026);
+    data.timeZone = 'America/New_York';
+    data.projects.push({
+      id: 'proj-old', name: '老项目', createdAt: '2024-01-10T00:00:00Z', lastActiveAt: '2024-02-01T00:00:00Z', restartCount: 0, evidenceIds: [],
+    });
+    let state: StudioState = { ...createInitialStudioState(), entered: true, data };
+
+    state = studioReducer(state, { type: 'claim-project', projectId: 'proj-old', claim: 'restart' });
+    expect(state.error).toBeTruthy();
+    expect(state.data.projects[0].lastActiveAt).toBe('2024-02-01T00:00:00Z');
+    expect(state.data.projects[0].restartCount).toBe(0);
+
+    state = studioReducer(state, { type: 'claim-project', projectId: 'proj-old', claim: 'restart', activeDate: '2026-11-15' });
+    expect(state.error).toBe('');
+    expect(state.data.projects[0].lastActiveAt).toBe(zonedDateToIso('2026-11-15', 'America/New_York'));
+    expect(state.data.projects[0].lastActiveAt).not.toContain('12-20');
+    expect(state.data.projects[0].restartCount).toBe(1);
+  });
+
+  it('add-project derives timestamps from explicit user date and workbook timeZone without hardcoded 09:00+08:00', () => {
+    let state: StudioState = { ...createInitialStudioState(), entered: true, data: createEmptyYearbook(2026) };
+    state = studioReducer(state, { type: 'update-meta', patch: { timeZone: 'Asia/Tokyo' } });
+    state = studioReducer(state, {
+      type: 'add-project',
+      project: {
+        id: 'proj-tokyo', name: '东京项目', createdAt: zonedDateToIso('2026-06-10', 'Asia/Tokyo'),
+        lastActiveAt: zonedDateToIso('2026-06-11', 'Asia/Tokyo'), restartCount: 0, evidenceIds: [],
+      },
+    });
+    expect(state.data.projects[0].createdAt).toBe(zonedDateToIso('2026-06-10', 'Asia/Tokyo'));
+    expect(state.data.projects[0].createdAt).not.toContain('+08:00');
+    expect(zonedDateToIso('2026-06-10', 'Asia/Tokyo')).not.toBe('2026-06-10T09:00:00+08:00');
   });
 });

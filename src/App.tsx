@@ -211,7 +211,7 @@ export default function App() {
         />
       ) : null}
 
-      <PrintBooklet data={state.data} cards={exportCards} audience={audience} screenPreview={printPreview && state.entered && state.section === 'export'} />
+      <PrintBooklet data={state.data} cards={exportCards} audience={audience} screenPreview={false} />
     </>
   );
 }

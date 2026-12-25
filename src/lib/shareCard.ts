@@ -1,4 +1,5 @@
-import type { StoryCard } from '../types/yearbook';
+import type { PrivacyLevel, StoryCard, YearbookData } from '../types/yearbook';
+import { getMemoriesForAudience, isDarkMemory, memoryDateLabel, memoryTitleLabel } from './cards';
 
 export const SHARE_CARD_WIDTH = 1080;
 export const SHARE_CARD_HEIGHT = 1920;
@@ -87,7 +88,11 @@ function drawTicketMotif(ctx: CanvasRenderingContext2D, card: StoryCard, x: numb
   ctx.restore();
 }
 
-export function drawShareCard(canvas: HTMLCanvasElement, card: StoryCard, options: { demoLabel?: string } = {}): void {
+export function drawShareCard(
+  canvas: HTMLCanvasElement,
+  card: StoryCard,
+  options: { demoLabel?: string; data?: YearbookData; audience?: PrivacyLevel } = {},
+): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('当前环境不支持 Canvas 2D，无法绘制分享卡');
 
@@ -126,38 +131,79 @@ export function drawShareCard(canvas: HTMLCanvasElement, card: StoryCard, option
   const headlineLines = wrapCanvasText(ctx, card.front.headline, 840, 3);
   headlineLines.forEach((line, i) => ctx.fillText(line, 116, 580 + i * 58, 850));
 
-  ctx.strokeStyle = '#C8BFAE';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(116, 790);
-  ctx.lineTo(964, 790);
-  ctx.stroke();
+  const audience = options.audience ?? 'self';
+  const card12Memories = card.number === 12 && options.data
+    ? getMemoriesForAudience(options.data.memories, audience)
+    : [];
 
-  ctx.fillStyle = '#C83E2B';
-  ctx.fillRect(116, 850, 10, 560);
+  if (card12Memories.length > 0) {
+    ctx.fillStyle = '#1D4E45';
+    ctx.font = `600 26px ${SANS}`;
+    ctx.fillText('月度补录明细 · 本人署名记忆（暗卡无证据关联）', 116, 752, 848);
 
-  ctx.fillStyle = '#171916';
-  ctx.font = `500 46px ${SERIF}`;
-  const userLines = wrapCanvasText(ctx, card.front.userText, 790, 8);
-  userLines.forEach((line, i) => ctx.fillText(line, 156, 866 + i * 68, 800));
+    const maxItems = 5;
+    const shown = card12Memories.slice(0, maxItems);
+    shown.forEach((m, i) => {
+      const baseY = 804 + i * 156;
+      ctx.fillStyle = '#1D4E45';
+      ctx.font = `600 24px ${SANS}`;
+      const darkTag = isDarkMemory(m) ? '【暗卡】' : '';
+      const header = `${darkTag}${memoryTitleLabel(m)} ｜ ${memoryDateLabel(m)}`;
+      wrapCanvasText(ctx, header, 828, 1).forEach((line) => ctx.fillText(line, 116, baseY, 828));
 
-  ctx.fillStyle = '#1D4E45';
-  ctx.font = `600 28px ${SANS}`;
-  ctx.fillText('正面一句话 · 我的补录', 156, 1450);
+      ctx.fillStyle = '#171916';
+      ctx.font = `400 28px ${SERIF}`;
+      const bodyLines = wrapCanvasText(ctx, m.text.trim() || '（本月跳过或未填正文）', 828, 2);
+      bodyLines.forEach((line, j) => ctx.fillText(line, 116, baseY + 36 + j * 38, 828));
 
-  ctx.strokeStyle = '#171916';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(116, 1520, 848, 210);
-  ctx.fillStyle = '#171916';
-  ctx.font = `600 26px ${SANS}`;
-  const preview = card.back.legend.slice(0, 2);
-  preview.forEach((item, i) => {
-    const line = `${item.label}：${item.value}`;
-    wrapCanvasText(ctx, line, 790, 1).forEach((wrapped) => ctx.fillText(wrapped, 144, 1552 + i * 72, 790));
-  });
-  ctx.font = `24px ${SANS}`;
-  ctx.fillStyle = '#5B5E57';
-  ctx.fillText(STATUS_TEXT[card.status], 144, 1690, 790);
+      if (m.sensory?.trim()) {
+        ctx.fillStyle = '#5B5E57';
+        ctx.font = `22px ${SANS}`;
+        wrapCanvasText(ctx, `感官：${m.sensory}`, 828, 1).forEach((line) => {
+          ctx.fillText(line, 116, baseY + 36 + bodyLines.length * 38 + 2, 828);
+        });
+      }
+    });
+
+    if (card12Memories.length > maxItems) {
+      ctx.fillStyle = '#5B5E57';
+      ctx.font = `22px ${SANS}`;
+      ctx.fillText(`其余 ${card12Memories.length - maxItems} 个月补录请见 HTML / Markdown 完整版`, 116, 1660, 828);
+    }
+  } else {
+    ctx.strokeStyle = '#C8BFAE';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(116, 790);
+    ctx.lineTo(964, 790);
+    ctx.stroke();
+
+    ctx.fillStyle = '#C83E2B';
+    ctx.fillRect(116, 850, 10, 560);
+
+    ctx.fillStyle = '#171916';
+    ctx.font = `500 46px ${SERIF}`;
+    const userLines = wrapCanvasText(ctx, card.front.userText, 790, 8);
+    userLines.forEach((line, i) => ctx.fillText(line, 156, 866 + i * 68, 800));
+
+    ctx.fillStyle = '#1D4E45';
+    ctx.font = `600 28px ${SANS}`;
+    ctx.fillText('正面一句话 · 我的补录', 156, 1450);
+
+    ctx.strokeStyle = '#171916';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(116, 1520, 848, 210);
+    ctx.fillStyle = '#171916';
+    ctx.font = `600 26px ${SANS}`;
+    const preview = card.back.legend.slice(0, 2);
+    preview.forEach((item, i) => {
+      const line = `${item.label}：${item.value}`;
+      wrapCanvasText(ctx, line, 790, 1).forEach((wrapped) => ctx.fillText(wrapped, 144, 1552 + i * 72, 790));
+    });
+    ctx.font = `24px ${SANS}`;
+    ctx.fillStyle = '#5B5E57';
+    ctx.fillText(STATUS_TEXT[card.status], 144, 1690, 790);
+  }
 
   ctx.fillStyle = '#171916';
   ctx.font = `600 34px ${SERIF}`;

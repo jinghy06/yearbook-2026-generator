@@ -142,6 +142,8 @@ export interface StudioState {
 export type StudioAction =
   | { type: 'enter-demo' }
   | { type: 'enter-blank'; year: number }
+  | { type: 'convert-demo-to-real' }
+  | { type: 'request-convert-demo' }
   | { type: 'request-replace'; label: string; nextData: YearbookData; section?: StudioSection }
   | { type: 'confirm-replace' }
   | { type: 'cancel-replace' }
@@ -160,7 +162,7 @@ export type StudioAction =
   | { type: 'dismiss-csv-report'; kind: CsvKind }
   | { type: 'save-memory'; memory: MonthlyMemory }
   | { type: 'remove-memory'; month: number }
-  | { type: 'claim-project'; projectId: string; claim: ProjectClaimAction }
+  | { type: 'claim-project'; projectId: string; claim: ProjectClaimAction; activeDate?: string }
   | { type: 'add-project'; project: Project }
   | { type: 'toggle-not-planned'; projectId: string }
   | { type: 'link-decision'; linkId: string; decision: LinkDecision; shareRatio?: number; newDst?: string }
@@ -271,32 +273,71 @@ function withProject(data: YearbookData, projectId: string, update: (project: Pr
   });
 }
 
-export function addProjectRecord(data: YearbookData, input: { name: string; repoId?: string; createdAtDate: string; isPrivateRepo?: boolean }): { data?: YearbookData; error?: string } {
-  const name = input.name.trim();
-  if (!name) return { error: '项目名称不能为空。' };
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.createdAtDate)) return { error: '创建日期须为 YYYY-MM-DD。' };
-  const createdAt = `${input.createdAtDate}T09:00:00+08:00`;
-  const idBase = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project';
-  let id = `proj-${idBase}-${input.createdAtDate.slice(5).replace('-', '')}`;
-  let suffix = 2;
-  while (data.projects.some((item) => item.id === id)) {
-    id = `proj-${idBase}-${suffix++}`;
-  }
-  const project: Project = {
-    id,
-    name,
-    createdAt,
-    lastActiveAt: createdAt,
-    restartCount: 0,
-    evidenceIds: [],
-    ...(input.repoId?.trim() ? { repoId: input.repoId.trim() } : {}),
-    ...(input.isPrivateRepo ? { isPrivateRepo: true } : {}),
-  };
-  const next = touchData(data, { projects: [...data.projects, project] });
-  return { data: next };
+export function isValidCalendarDate(dateStr: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+  if (!match) return false;
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  if (m < 1 || m > 12 || d < 1) return false;
+  return d <= new Date(Date.UTC(y, m, 0)).getUTCDate();
 }
 
-export function claimProject(data: YearbookData, projectId: string, claim: ProjectClaimAction): YearbookData {
+export function zonedDateToIso(dateStr: string, timeZone: string): string {
+  if (!isValidCalendarDate(dateStr)) throw new Error(`无效日期：${dateStr}，须为 YYYY-MM-DD`);
+  if (!isIanaTimeZone(timeZone)) throw new Error(`无效 IANA 时区：${timeZone}`);
+  const [y, mo, d] = dateStr.split('-').map(Number);
+  const targetUtc = Date.UTC(y, mo - 1, d, 0, 0, 0);
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  });
+  const wallAsUtc = (ms: number): number => {
+    const parts = formatter.formatToParts(new Date(ms));
+    const val = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? '0');
+    return Date.UTC(val('year'), val('month') - 1, val('day'), val('hour'), val('minute'), val('second'));
+  };
+  let guess = targetUtc;
+  for (let i = 0; i < 4; i += 1) {
+    const diff = targetUtc - wallAsUtc(guess);
+    if (diff === 0) break;
+    guess += diff;
+  }
+  const offsetMinutes = Math.round((wallAsUtc(guess) - guess) / 60000);
+  const sign = offsetMinutes < 0 ? '-' : '+';
+  const abs = Math.abs(offsetMinutes);
+  const oh = String(Math.floor(abs / 60)).padStart(2, '0');
+  const om = String(abs % 60).padStart(2, '0');
+  return `${dateStr}T00:00:00${sign}${oh}:${om}`;
+}
+
+export function currentDateInTimeZone(timeZone: string, year: number): string {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+  const val = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  const raw = `${val('year')}-${val('month')}-${val('day')}`;
+  const min = `${year}-01-01`;
+  const max = `${year}-12-31`;
+  if (raw > max) return max;
+  if (raw < min) return min;
+  return raw;
+}
+
+export function clearDemoForRealYearbook(data: YearbookData): YearbookData {
+  const now = nowIso();
+  const blank = createEmptyYearbook(data.year, now);
+  return {
+    ...blank,
+    timeZone: data.timeZone,
+    title: `${data.year} 个人合订本`,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export function claimProject(data: YearbookData, projectId: string, claim: ProjectClaimAction, options: { activeDate?: string } = {}): YearbookData {
+  if (claim === 'restart' && !isValidCalendarDate(options.activeDate ?? '')) {
+    throw new Error('项目重启必须提供明确的有效日期（YYYY-MM-DD）。');
+  }
   return withProject(data, projectId, (project) => {
     if (claim === 'hibernating') {
       return { ...project, manualState: 'hibernating' };
@@ -305,7 +346,7 @@ export function claimProject(data: YearbookData, projectId: string, claim: Proje
       return {
         ...project,
         manualState: 'laid_down',
-        endedAt: project.endedAt ?? `${data.year}-12-31T18:00:00+08:00`,
+        endedAt: project.endedAt ?? zonedDateToIso(`${data.year}-12-31`, data.timeZone),
       };
     }
     if (claim === 'restart') {
@@ -313,7 +354,7 @@ export function claimProject(data: YearbookData, projectId: string, claim: Proje
       return {
         ...rest,
         restartCount: (project.restartCount ?? 0) + 1,
-        lastActiveAt: `${data.year}-12-20T10:00:00+08:00`,
+        lastActiveAt: zonedDateToIso(options.activeDate!, data.timeZone),
       };
     }
     const { manualState: _manualState, ...rest } = project;
@@ -407,6 +448,19 @@ export function mergeCsvIntoData(
   text: string,
   filename = '手动粘贴.csv',
 ): { data?: YearbookData; report: CsvMergeReport } {
+  if (data.isFictionalDemo) {
+    return {
+      report: {
+        kind, filename, ok: false, totalParsed: 0, importedCount: 0,
+        duplicateIds: [],
+        issues: [{
+          path: 'demo',
+          message: '当前数据为虚构演示。禁止把真实 CSV 追加进虚构记录；请先显式「清除虚构演示并转为空白真实年结」，或新建空白年结。',
+        }],
+        message: '已阻止导入：当前是虚构演示年结。请先清除演示转为空白真实年结后再导入 CSV。',
+      },
+    };
+  }
   try {
     if (kind === 'transactions') {
       const parsed = parseTransactionsCsv(text);
@@ -672,7 +726,23 @@ export function studioReducer(state: StudioState, action: StudioAction): StudioS
     case 'enter-demo':
       return applyReplaceTarget(state, createFictionalSampleYearbook());
     case 'enter-blank':
-      return applyReplaceTarget(state, createEmptyYearbook(action.year));
+      return applyReplaceTarget(state, createEmptyYearbook(action.year), 'data');
+    case 'convert-demo-to-real':
+      return {
+        ...applyReplaceTarget(state, clearDemoForRealYearbook(state.data), state.section),
+        notice: '已清除全部虚构演示记录与覆盖，当前为空白真实年结（isFictionalDemo=false），现在可以导入你的 CSV。',
+      };
+    case 'request-convert-demo': {
+      const nextData = clearDemoForRealYearbook(state.data);
+      const label = '清除虚构演示并转为空白真实年结';
+      if (!state.dirty) {
+        return {
+          ...applyReplaceTarget(state, nextData, state.section),
+          notice: '已清除全部虚构演示记录并转为空白真实年结，现在可以导入你的真实 CSV。',
+        };
+      }
+      return { ...state, pendingReplacement: { label, nextData }, error: '' };
+    }
     case 'request-replace': {
       if (!state.dirty) {
         return { ...applyReplaceTarget(state, action.nextData, action.section), notice: `已载入：${action.label}` };
@@ -754,6 +824,7 @@ export function studioReducer(state: StudioState, action: StudioAction): StudioS
           ...state,
           csvReports: { ...state.csvReports, [action.kind]: report },
           notice: report.ok ? report.message : '',
+          error: report.ok ? state.error : report.message,
         };
       }
       return {
@@ -784,13 +855,21 @@ export function studioReducer(state: StudioState, action: StudioAction): StudioS
         dirty: true,
         notice: `已移除第 ${action.month} 月补录条目，该月恢复为“待补录”（不画成低谷）。`,
       };
-    case 'claim-project':
+    case 'claim-project': {
+      if (action.claim === 'restart' && !isValidCalendarDate(action.activeDate ?? '')) {
+        return {
+          ...state,
+          error: '请先填写明确的项目重启日期（YYYY-MM-DD），工作台不会代填固定时刻。',
+        };
+      }
       return {
         ...state,
-        data: claimProject(state.data, action.projectId, action.claim),
+        data: claimProject(state.data, action.projectId, action.claim, { activeDate: action.activeDate }),
         dirty: true,
+        error: '',
         notice: '项目状态认领已保存，第 08 卡“项目六态”已实时重算。',
       };
+    }
     case 'add-project':
       return {
         ...state,

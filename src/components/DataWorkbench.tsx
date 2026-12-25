@@ -37,11 +37,12 @@ function parseList(text: string): string[] {
 interface CsvPanelProps {
   kind: CsvKind;
   report?: CsvMergeReport;
+  demoBlocked: boolean;
   onDispatch: (action: StudioAction) => void;
   onError: (message: string) => void;
 }
 
-function CsvImportPanel({ kind, report, onDispatch, onError }: CsvPanelProps) {
+function CsvImportPanel({ kind, report, demoBlocked, onDispatch, onError }: CsvPanelProps) {
   const spec = CSV_FORMAT_SPECS[kind];
   const info = CSV_KIND_INFO[kind];
   const [draftText, setDraftText] = useState('');
@@ -49,6 +50,10 @@ function CsvImportPanel({ kind, report, onDispatch, onError }: CsvPanelProps) {
   const [localError, setLocalError] = useState('');
 
   const handleImport = () => {
+    if (demoBlocked) {
+      setLocalError('当前为虚构演示年结。请先点击上方「清除虚构演示并转为空白真实年结」，再导入真实 CSV。');
+      return;
+    }
     if (!draftText.trim()) {
       setLocalError('请先选择 CSV 文件或在文本框中粘贴 CSV 内容。');
       return;
@@ -104,7 +109,7 @@ function CsvImportPanel({ kind, report, onDispatch, onError }: CsvPanelProps) {
       </div>
       {localError ? <p className="field-error" role="alert">{localError}</p> : null}
       <div className="button-row">
-        <button type="button" className="btn btn-primary" onClick={handleImport}>
+        <button type="button" className="btn btn-primary" disabled={demoBlocked} onClick={handleImport} title={demoBlocked ? '虚构演示未清除，不能混入真实 CSV' : undefined}>
           解析并合并 {info.title}
         </button>
         {report ? (
@@ -324,9 +329,23 @@ export default function DataWorkbench({ data, csvReports, onDispatch, onImportJs
           <h3 id="csv-import-heading">三类 CSV 增量导入</h3>
           <span className="field-hint">合并时自动跳过已存在的 ID / SHA，不覆盖已有记录</span>
         </div>
+        {data.isFictionalDemo ? (
+          <div className="alert-box alert-warn demo-csv-guard" role="note">
+            <strong>当前是虚构演示年结，已阻止把真实 CSV 混入虚构记录。</strong>
+            <p>
+              导入真实账单或日志前，请先清除全部虚构交易、记忆与覆盖并转为空白真实年结；系统会保留年份与时区，并将 isFictionalDemo 设为 false。
+            </p>
+            <div className="button-row">
+              <button type="button" className="btn btn-primary" onClick={() => onDispatch({ type: 'request-convert-demo' })}>
+                清除演示并转为真实年结（清空虚构记录）
+              </button>
+            </div>
+            <p className="field-hint">若演示页面上已有你尚未导出的修改，系统会先弹出备份与确认提示。</p>
+          </div>
+        ) : null}
         <div className="csv-grid">
           {(['transactions', 'agentEvents', 'gitCommits'] as CsvKind[]).map((kind) => (
-            <CsvImportPanel key={kind} kind={kind} report={csvReports[kind]} onDispatch={onDispatch} onError={onError} />
+            <CsvImportPanel key={kind} kind={kind} report={csvReports[kind]} demoBlocked={data.isFictionalDemo} onDispatch={onDispatch} onError={onError} />
           ))}
         </div>
       </section>

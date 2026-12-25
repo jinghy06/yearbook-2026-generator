@@ -59,7 +59,7 @@ export default function CatalogView({
           <strong>虚构演示数据</strong>
           <span>{data.demoNotice ?? '当前展示虚构样本，非真实个人事实。'}</span>
           <button type="button" className="btn btn-small btn-secondary" onClick={() => onNavigateSection('data')}>
-            去数据工作台导入真实数据
+            去清除演示并准备导入真实数据
           </button>
         </div>
       ) : null}

@@ -1,6 +1,8 @@
 import type {
   CardLegendItem,
   CrossSourceLink,
+  DatePrecision,
+  MonthlyMemory,
   PrivacyLevel,
   Project,
   ProjectState,
@@ -32,6 +34,38 @@ export const STORY_CARD_SPECS = [
 
 export const ALL_CARD_TAGS: StoryCardTag[] = ['原始记录', '候选关联', '我的补录'];
 export const DEFAULT_USER_TEXT_PLACEHOLDER = '待本人补写：机器只摆证据，不代写感受。';
+
+const MEMORY_DATE_PRECISION_LABELS: Record<DatePrecision, string> = {
+  exact: '精确到日',
+  month: '只记到月',
+  season: '季节/季度',
+  unknown: '时间记不清',
+};
+
+export function isDarkMemory(memory: MonthlyMemory): boolean {
+  return Boolean(memory.isDarkCard || !memory.allowEvidenceLink);
+}
+
+export function memoryTitleLabel(memory: MonthlyMemory): string {
+  const monthPart = memory.month ? `${memory.month} 月 · ` : '';
+  return `${monthPart}${memory.caption?.trim() || memory.theme || '本人月度记忆'}`;
+}
+
+export function memoryDateLabel(memory: MonthlyMemory): string {
+  const precision = MEMORY_DATE_PRECISION_LABELS[memory.datePrecision] ?? memory.datePrecision;
+  return `${memory.dateText?.trim() || '日期未填'}（${precision}）`;
+}
+
+export function getMemoriesForAudience(memories: readonly MonthlyMemory[], audience: PrivacyLevel): MonthlyMemory[] {
+  return memories
+    .filter((m) => {
+      if (audience === 'self') return true;
+      if (audience === 'public') return false;
+      const visibilityOk = m.visibility === 'trusted' || m.visibility === 'public';
+      return visibilityOk && m.bystanderConsent === true && !m.skipped && Boolean(m.text.trim());
+    })
+    .sort((a, b) => (a.month ?? 99) - (b.month ?? 99) || a.id.localeCompare(b.id));
+}
 export const PROJECT_STATE_LABELS: Record<ProjectState, string> = {
   newborn: '新生',
   long_running: '长跑',
@@ -760,6 +794,12 @@ export function generateStoryCards(data: YearbookData): StoryCard[] {
       evidenceIds: unique(nonDarkMemories.flatMap((m) => m.linkedIds)),
       caseStudyIds: darkMemories.slice(0, 3).map((m) => m.id),
       headline: `已补录 ${recordedMonths}/12 个月 · 暗卡 ${darkMemories.length} 张 · 跳过 ${skippedMonths} 个月`,
+      userText: (() => {
+        const recorded = data.memories
+          .filter((m) => !isDarkMemory(m) && !m.skipped && m.text.trim())
+          .sort((a, b) => (a.month ?? 99) - (b.month ?? 99));
+        return recorded.length > 0 ? recorded[recorded.length - 1].text : undefined;
+      })(),
       visualNote: '正面手绘几何符号/票贴；无痕暗卡背面只放本人文字，不挂任何证据。',
       legend: monthLegend,
       formula: '按月汇总手动记忆状态：skipped=true 或空文本记为已跳过，未创建记录记为待补录；allowEvidenceLink=false 或 isDarkCard=true 记为暗卡且彻底排除其 linkedIds 与 evidence。',

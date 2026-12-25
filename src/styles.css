@@ -386,6 +386,10 @@ input[type="file"]:focus-visible { outline: 2px solid var(--red); outline-offset
 .project-card-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .project-item { border: 1px solid var(--ink); background: var(--paper-card); padding: 18px; border-radius: 2px; }
 .claim-btn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 8px; }
+.restart-box { border-top: 1px dashed var(--rule); margin-top: 10px; padding-top: 10px; }
+.restart-input-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.restart-input-row input { flex: 1 1 160px; }
+.restart-input-row .btn { flex: 1 1 auto; }
 .empty-note { border: 1px dashed var(--rule); padding: 16px; background: var(--paper-card); color: var(--muted); font-size: 14px; margin: 16px 0; }
 
 .filter-bar { margin: 18px 0 12px; }
@@ -418,8 +422,57 @@ input[type="file"]:focus-visible { outline: 2px solid var(--red); outline-offset
 .audit-mode-text { font-size: 12.5px; }
 .export-notice-bar { border: 1px solid var(--green); background: #EAF1EC; padding: 10px 16px; font-size: 13.5px; }
 
+/* Memory detail lists */
+.memory-list { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 10px; }
+.memory-list-item { border: 1px solid var(--rule); border-left: 4px solid var(--green); background: var(--paper); padding: 12px 14px; border-radius: 2px; }
+.memory-list-item.is-dark-card { border-left-style: dashed; border-left-color: var(--ink); }
+.memory-list-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; }
+.memory-list-text { margin: 6px 0; font-family: var(--serif); font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }
+.memory-list-sensory { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.card-12-memory-preview { margin-top: 20px; }
+.a5-memories { margin: 2mm 0; border-top: 0.5px solid var(--rule); padding-top: 1.5mm; }
+.a5-memories h3 { font-size: 9.5pt; margin-bottom: 1.5mm; }
+.a5-memory-item { border-bottom: 0.5px dashed var(--rule); padding: 1mm 0; break-inside: avoid; }
+.a5-memory-title { font-size: 8.5pt; margin: 0; }
+.a5-memory-text { font-size: 9pt; font-family: var(--serif); margin: 0.5mm 0; }
+
+/* Native modal confirmation dialog */
+dialog.confirm-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(560px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 28px;
+  border: 2px solid var(--ink);
+  border-top: 8px solid var(--red);
+  border-radius: 2px;
+  background: var(--paper-card);
+  color: var(--ink);
+  box-shadow: 8px 8px 0 rgba(23, 25, 22, 0.28);
+}
+dialog.confirm-dialog::backdrop { background: rgba(23, 25, 22, 0.52); }
+dialog.confirm-dialog h2 { font-size: 24px; margin-bottom: 12px; }
+.dialog-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 22px; }
+
 /* Print booklet */
 .print-booklet-wrap { display: none; }
+.print-booklet-wrap.is-screen-preview {
+  display: block;
+  padding: 16px;
+  border: 2px dashed var(--ink);
+  background: #E6DFD0;
+  border-radius: 2px;
+  max-height: none;
+}
+.print-booklet-wrap.is-screen-preview .print-booklet {
+  max-width: 640px;
+  margin: 0 auto;
+  background: #fff;
+  padding: 16px;
+}
 .a5-cover { padding: 8mm 0; }
 .a5-cover h1 { font-size: 22pt; margin: 4mm 0; }
 .a5-cover .slogan { font-family: var(--serif); color: var(--red); font-weight: 700; font-size: 13pt; }
@@ -496,7 +549,7 @@ input[type="file"]:focus-visible { outline: 2px solid var(--red); outline-offset
 @media print {
   @page { size: A5 portrait; margin: 10mm; }
   html, body { background: #fff !important; color: #000 !important; margin: 0 !important; padding: 0 !important; }
-  .screen-app, .dialog-backdrop, .skip-link { display: none !important; }
+  .screen-app, .dialog-backdrop, .confirm-dialog, .skip-link { display: none !important; }
   .print-booklet-wrap, .print-booklet-wrap.is-screen-preview { display: block !important; padding: 0 !important; margin: 0 !important; border: 0 !important; max-width: none !important; }
   .print-booklet { max-width: none !important; }
   .a5-cover { break-after: page; page-break-after: always; }
