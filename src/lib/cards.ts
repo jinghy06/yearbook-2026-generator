@@ -324,17 +324,19 @@ export function generateStoryCards(data: YearbookData): StoryCard[] {
   const memoryByMonth = new Map(data.memories.filter((m) => m.month).map((m) => [m.month!, m]));
   let recordedMonths = 0;
   let skippedMonths = 0;
+  let pendingMonths = 0;
   const monthLegend: CardLegendItem[] = [];
   for (let m = 1; m <= 12; m += 1) {
     const mem = memoryByMonth.get(m);
     if (mem?.isDarkCard || (mem && !mem.allowEvidenceLink)) monthLegend.push(legend(`${m} 月`, '暗卡（不挂证据）', 'hollow'));
-    else if (mem?.skipped || !mem?.text.trim()) {
+    else if (mem && (mem.skipped || !mem.text.trim())) {
       skippedMonths += 1;
       monthLegend.push(legend(`${m} 月`, '已跳过', 'hollow'));
     } else if (mem) {
       recordedMonths += 1;
       monthLegend.push(legend(`${m} 月`, '已补录', 'solid'));
     } else {
+      pendingMonths += 1;
       monthLegend.push(legend(`${m} 月`, '待补录', 'hatch'));
     }
   }
@@ -750,7 +752,7 @@ export function generateStoryCards(data: YearbookData): StoryCard[] {
       metrics: {
         recordedMonths,
         skippedMonths,
-        pendingMonths: 12 - recordedMonths - skippedMonths - darkMemories.filter((m) => m.month).length,
+        pendingMonths,
         darkCardCount: darkMemories.length,
         publicEligibleMemories: data.memories.filter((m) => m.visibility === 'public' && m.bystanderConsent && m.allowEvidenceLink).length,
       },
@@ -760,7 +762,7 @@ export function generateStoryCards(data: YearbookData): StoryCard[] {
       headline: `已补录 ${recordedMonths}/12 个月 · 暗卡 ${darkMemories.length} 张 · 跳过 ${skippedMonths} 个月`,
       visualNote: '正面手绘几何符号/票贴；无痕暗卡背面只放本人文字，不挂任何证据。',
       legend: monthLegend,
-      formula: '按月汇总手动记忆状态：skipped=true 或空文本记为已跳过；allowEvidenceLink=false 或 isDarkCard=true 记为暗卡且彻底排除其 linkedIds 与 evidence。',
+      formula: '按月汇总手动记忆状态：skipped=true 或空文本记为已跳过，未创建记录记为待补录；allowEvidenceLink=false 或 isDarkCard=true 记为暗卡且彻底排除其 linkedIds 与 evidence。',
       denominatorNote: '固定 12 个月槽位；每题可跳过，跳过不画成低谷或零分。',
       coverageSources: ['memory'],
       exclusions: [`${darkMemories.length} 张暗卡未挂载任何证据编号`, '旁观者同意标记为 false 时不进入公开候选'],
