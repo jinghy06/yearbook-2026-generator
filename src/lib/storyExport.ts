@@ -82,13 +82,12 @@ function renderSceneHtml(scene: StoryScene, audience: PrivacyLevel): string {
   return `<section class="story-scene" id="scene-${escapeHtml(scene.indexLabel)}" data-scene="${escapeHtml(scene.id)}" aria-label="${escapeHtml(label)}">
   <div class="scene-top"><span class="scene-index">${escapeHtml(scene.indexLabel)} / 12</span><span class="scene-title">${escapeHtml(scene.title)}</span>${scene.isDemo ? '<span class="demo-badge">虚构演示</span>' : ''}</div>
   <div class="scene-body">
-    <p class="scene-kicker">NO.${escapeHtml(scene.indexLabel)} · ${escapeHtml(scene.title)}</p>
     <${headingTag} class="scene-headline">${escapeHtml(scene.headline)}</${headingTag}>
     ${linesHtml}
     ${factsHtml}
     ${photosHtml}
   </div>
-  <div class="scene-bottom"><span>${scene.number < 12 ? '继续上滑' : '机器留痕，人来署名'}</span><span>${escapeHtml(scene.status)}</span></div>
+  ${scene.number === 1 ? '<div class="scene-bottom"><span>上滑，慢慢翻</span></div>' : ''}
 </section>`;
 }
 
@@ -165,7 +164,7 @@ export function renderStoryHtml(
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>${escapeHtml(safeTitle)} · 机器留痕，人来署名（${escapeHtml(audienceLabel)}）</title>
+<title>${escapeHtml(safeTitle)} · ${escapeHtml(year ? `${year}年度小事` : '年度小事')}（${escapeHtml(audienceLabel)}）</title>
 <style>${STORY_CSS}</style>
 </head>
 <body>

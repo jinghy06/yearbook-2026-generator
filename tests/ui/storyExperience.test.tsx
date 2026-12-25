@@ -126,6 +126,31 @@ describe('StoryView 12-screen structure, restraint and copy order', () => {
     expect(html).not.toContain('dangerouslySetInnerHTML');
   });
 
+  it('shows the exact cover line, one first-screen scroll cue, clean kickers and accessible labels', () => {
+    const html = renderStory();
+    const sections = html.match(/<section[^>]*class="story-scene[^"]*"[\s\S]*?<\/section>/g) ?? [];
+    expect(sections).toHaveLength(12);
+    expect(sections[0]).toContain('你的2026，藏在一些小事里。');
+    expect(sections[0]).toContain('上滑，慢慢翻');
+    expect((html.match(/上滑，慢慢翻/g) ?? [])).toHaveLength(1);
+    for (const section of sections.slice(1)) {
+      expect(section).not.toContain('story-scroll-cue');
+      expect(section).not.toContain('上滑');
+      expect(section).not.toContain('继续上滑');
+    }
+    expect(html).not.toContain('继续上滑');
+    expect(html).not.toContain('NO.');
+    for (const section of sections) {
+      const kicker = section.match(/<span class="story-scene-kicker">([^<]*)<\/span>/)?.[1] ?? '';
+      expect(kicker).toMatch(/^(封面|年初|日常仪式|那晚|普通一天|足迹|物品|Agent委托|翻车救场|留下与放下|私人记忆|署名)$/);
+      expect(section).not.toMatch(/非刚需|明确批准|可验证|compact|人类轮次/);
+      expect(section).toContain('sr-only');
+    }
+    expect(html).toContain('aria-label="跳到第 1 屏：封面"');
+    expect(html).toContain('aria-label="跳到第 12 屏：署名"');
+    expect(html).toContain('虚构演示');
+  });
+
   it('keeps canonical scene order and short life-like headlines without paragraph breaks', () => {
     const scenes = buildStoryScenes(createFictionalSampleYearbook(), 'self');
     expect(scenes.map((s) => s.title)).toEqual([

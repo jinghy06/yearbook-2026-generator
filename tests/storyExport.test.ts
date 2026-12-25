@@ -30,6 +30,33 @@ describe('renderStoryHtml', () => {
     expect(html).not.toContain('@import');
   });
 
+  it('syncs natural story copy, first-screen-only cue, clean headings and fictional 23:47/city moments', () => {
+    const data = createFictionalSampleYearbook();
+    const html = renderStoryHtml({ data, audience: 'self' });
+    const sections = html.match(/<section[\s\S]*?<\/section>/g) ?? [];
+    expect(sections).toHaveLength(12);
+    expect(sections[0]).toContain('你的2026，藏在一些小事里。');
+    expect(sections[0]).toContain('上滑，慢慢翻');
+    expect((html.match(/上滑，慢慢翻/g) ?? [])).toHaveLength(1);
+    for (const section of sections.slice(1)) expect(section).not.toContain('上滑');
+    expect(html).not.toContain('NO.');
+    expect(html).not.toContain('继续上滑');
+    expect(html).not.toMatch(/>ready<|>degraded_cases<|>awaiting_input</);
+    expect(html).not.toMatch(/非刚需|明确批准|可验证|人类轮次|时刻口径/);
+    expect(html).toContain('23:47');
+    expect(html).toContain('今年，你去过3个城市。');
+    expect(html).toContain('虚构演示');
+    expect(html).toContain('aria-label="01 · 封面"');
+    expect(html).toContain('aria-label="12 · 署名"');
+
+    const publicHtml = renderStoryHtml({ data, audience: 'public' });
+    expect(publicHtml).not.toContain('23:47');
+    expect(publicHtml).not.toContain('上海');
+    expect(publicHtml).not.toContain('杭州');
+    expect(publicHtml).not.toContain('苏州');
+    expect(publicHtml).toContain('虚构');
+  });
+
   it('escapes all scene text and only emits validated png/jpeg data URLs as images', () => {
     const data = createEmptyYearbook(2026);
     data.storyPhotos = [

@@ -112,7 +112,121 @@ describe('buildStoryScenes', () => {
     expect(scenes[7].headline + scenes[7].facts.map((f) => f.value).join('')).toMatch(/\d/);
     expect(allSceneText(scenes)).toContain('一次性脚本集');
     expect(scenes[10].headline + scenes[10].lines.join('')).toContain('把阳台的灯换成了暖黄色。');
-    expect(allSceneText(scenes)).toContain('机器留痕，人来署名');
+    expect(allSceneText(scenes)).toContain('落款是你');
+  });
+
+  it('writes all 12 demo scenes as one short life-like headline plus at most one supplement', () => {
+    const scenes = buildStoryScenes(createFictionalSampleYearbook(), 'self');
+    expect(scenes[0].headline).toBe('你的2026，藏在一些小事里。');
+    for (const scene of scenes) {
+      expect(scene.headline.length, `${scene.id} headline`).toBeLessThanOrEqual(64);
+      expect(scene.lines.length, `${scene.id} lines`).toBeLessThanOrEqual(1);
+      for (const line of scene.lines) expect(line.length).toBeLessThanOrEqual(80);
+      expect(scene.facts, `${scene.id} facts`).toEqual([]);
+    }
+    const copy = scenes.map((s) => `${s.headline} ${s.lines.join(' ')}`).join('\n');
+    expect(copy).not.toMatch(/非刚需|明确批准|可验证|人类轮次|连续调用|中位数|锚点|时刻口径|compact|复议|判词|本人|留存测量|样本不够/);
+  });
+
+  it('puts a real tool action at 2026-12-18 23:47 and three cities in the explicitly fictional sample', () => {
+    const sample = createFictionalSampleYearbook();
+    expect(sample.isFictionalDemo).toBe(true);
+    expect(sample.demoNotice).toContain('虚构');
+    expect(sample.title).toContain('虚构');
+    const lateTool = sample.agentEvents.find((e) => e.ts.startsWith('2026-12-18T23:47'));
+    expect(lateTool).toMatchObject({ kind: 'tool_call', toolName: 'Edit', outcome: 'success' });
+    expect(lateTool?.evidenceIds.length).toBeGreaterThan(0);
+
+    const selfScenes = buildStoryScenes(sample, 'self');
+    expect(selfScenes[3].headline).toBe('12月18日，23:47。你还在和Agent改东西。');
+    expect(selfScenes[3].status).toBe('ready');
+
+    const footprintText = selfScenes[5].headline + selfScenes[5].lines.join('');
+    expect(selfScenes[5].headline).toBe('今年，你去过3个城市。');
+    const cities = new Set(
+      [...sample.transactions.map((t) => t.city), ...sample.memories.map((m) => m.city)].filter(Boolean),
+    );
+    expect(cities.size).toBeGreaterThan(1);
+    expect(cities.size).toBeLessThanOrEqual(3);
+    for (const city of cities) expect(footprintText).toContain(city as string);
+
+    const trustedNight = buildStoryScenes(sample, 'trusted')[3];
+    expect(JSON.stringify(trustedNight)).not.toContain('23:47');
+    expect(trustedNight.status).toBe('ready');
+  });
+
+  it('keeps night actions ahead of later daytime records and still falls back when there are no night records', () => {
+    const data = createEmptyYearbook(2026);
+    data.agentEvents.push(
+      {
+        id: 'late-edit', kind: 'tool_call', sessionId: 's-night', ts: '2026-12-18T23:47:00+08:00',
+        localTz: 'Asia/Shanghai', sourceTool: 'test-cli', toolName: 'Edit', outcome: 'success', evidenceIds: ['ev-late-edit'],
+      },
+    );
+    data.gitCommits.push(makeHumanCommit('next-day-commit', '2026-12-26T13:15:00+08:00'));
+    const night = buildStoryScenes(data, 'self')[3];
+    expect(night.headline).toContain('12月18日');
+    expect(night.headline).toContain('23:47');
+    expect(night.headline).toContain('改东西');
+    expect(night.evidenceIds).toContain('ev-late-edit');
+  });
+
+  it('picks a non-peak multi-source day with concrete actions instead of peak or purchase-only days', () => {
+    const data = createEmptyYearbook(2026);
+    for (let i = 0; i < 30; i += 1) {
+      data.agentEvents.push(makeHumanPrompt(`peak-p-${i}`, `2026-03-03T10:${String(i).padStart(2, '0')}:00+08:00`));
+    }
+    for (let i = 0; i < 6; i += 1) {
+      data.transactions.push(makeTx(`peak-tx-${i}`, `2026-03-03T11:0${i}:00+08:00`));
+    }
+    for (let i = 0; i < 5; i += 1) {
+      data.transactions.push(makeTx(`sub-only-${i}`, `2026-05-10T${String(8 + i).padStart(2, '0')}:30:00+08:00`, { merchant: '月度订阅', category: '订阅服务' }));
+    }
+    data.transactions.push(
+      makeTx('ordinary-coffee', '2026-04-16T09:12:00+08:00', { merchant: '巷口咖啡', category: '咖啡与茶饮' }),
+    );
+    data.agentEvents.push(
+      makeHumanPrompt('ordinary-p1', '2026-04-16T10:20:00+08:00'),
+      makeHumanPrompt('ordinary-p2', '2026-04-16T15:30:00+08:00'),
+    );
+    data.gitCommits.push(makeHumanCommit('ordinary-c1', '2026-04-16T17:45:00+08:00'));
+
+    const ordinary = buildStoryScenes(data, 'self')[4];
+    expect(ordinary.headline).toContain('4月16日');
+    expect(ordinary.headline).not.toContain('3月3日');
+    expect(ordinary.headline).not.toContain('5月10日');
+    expect(ordinary.headline + ordinary.lines.join('')).toContain('巷口咖啡');
+    expect(ordinary.headline + ordinary.lines.join('')).toMatch(/Agent/);
+    expect(ordinary.headline + ordinary.lines.join('')).toMatch(/提交|代码/);
+    expect(ordinary.headline).not.toMatch(/笔日常开销|0 次|0 个/);
+    expect(ordinary.lines.length).toBeLessThanOrEqual(1);
+
+    const publicOrdinary = buildStoryScenes(data, 'public')[4];
+    expect(JSON.stringify(publicOrdinary)).not.toContain('巷口咖啡');
+    expect(JSON.stringify(publicOrdinary)).not.toContain('4月16日');
+  });
+
+  it('leaves ordinary day briefly blank when no multi-source ordinary record exists and hides sensitive days', () => {
+    const sparse = createEmptyYearbook(2026);
+    sparse.transactions.push(makeTx('only-sub', '2026-01-03T07:30:00+08:00', { merchant: '演示音乐会员', category: '订阅服务' }));
+    const sparseDay = buildStoryScenes(sparse, 'self')[4];
+    expect(sparseDay.status).not.toBe('ready');
+    expect(sparseDay.lines.length).toBeLessThanOrEqual(1);
+    expect(sparseDay.headline.length).toBeLessThanOrEqual(32);
+
+    const sensitive = createEmptyYearbook(2026);
+    sensitive.transactions.push(
+      makeTx('hospital', '2026-06-12T09:00:00+08:00', { merchant: '某市医院', category: '医疗健康' }),
+      makeTx('safe-after-hospital', '2026-06-12T12:00:00+08:00', { merchant: '医院食堂', category: '餐饮' }),
+    );
+    sensitive.agentEvents.push(makeHumanPrompt('hospital-prompt', '2026-06-12T15:00:00+08:00'));
+    const sensitiveDay = buildStoryScenes(sensitive, 'self')[4];
+    expect(JSON.stringify(sensitiveDay)).not.toContain('医院');
+    expect(sensitiveDay.status).not.toBe('ready');
+
+    const sampleDay = buildStoryScenes(createFictionalSampleYearbook(), 'self')[4];
+    expect(sampleDay.headline + sampleDay.lines.join('')).not.toContain('0 次和 Agent');
+    expect(sampleDay.headline + sampleDay.lines.join('')).not.toMatch(/\d+ 笔日常开销/);
   });
 
   it('picks the latest real human action in the year and only states busy at a proven night timestamp', () => {

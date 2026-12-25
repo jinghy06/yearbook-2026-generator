@@ -294,7 +294,7 @@ export default function StoryView({
             >
               <div className="story-scene-inner">
                 <div className="story-scene-top">
-                  <span className="story-scene-kicker">NO.{scene.indexLabel} · {scene.title}</span>
+                  <span className="story-scene-kicker">{scene.title}</span>
                   {isOverridden ? <span className="story-edited-tag">本人改写</span> : null}
                 </div>
 
@@ -320,10 +320,8 @@ export default function StoryView({
                   ) : null}
                 </div>
 
-                <div className="story-scene-bottom">
-                  <span className="story-scroll-cue">
-                    {scene.number < 12 ? '继续上滑，慢慢翻' : '机器留痕，人来署名'}
-                  </span>
+                <div className={`story-scene-bottom ${scene.number === 1 ? '' : 'story-scene-bottom-actions-only'}`}>
+                  {scene.number === 1 ? <span className="story-scroll-cue">上滑，慢慢翻</span> : null}
                   <div className="story-scene-actions">
                     <button
                       ref={(el) => { editButtonRefs.current[scene.id] = el; }}

@@ -1,5 +1,7 @@
 import {
   STORY_SCENE_KEYS,
+  type AgentEvent,
+  type GitCommit,
   type PrivacyLevel,
   type StoryCard,
   type StoryCardStatus,
@@ -8,6 +10,7 @@ import {
   type StoryScene,
   type StorySceneFact,
   type StorySceneKey,
+  type Transaction,
   type YearbookData,
 } from '../types/yearbook';
 import { isHumanPromptEvent } from './agent';
@@ -42,14 +45,22 @@ interface SceneDraft {
 interface NightCandidate {
   ts: string;
   localTz: string;
-  kind: 'purchase' | 'commit' | 'prompt' | 'permission';
+  kind: 'purchase' | 'commit' | 'prompt' | 'permission' | 'tool';
   merchant?: string;
   category?: string;
+  toolName?: string;
   evidenceIds: string[];
 }
 
+interface OrdinaryDayGroup {
+  key: string;
+  tx: Transaction[];
+  prompts: AgentEvent[];
+  tools: AgentEvent[];
+  commits: GitCommit[];
+}
+
 const SENSITIVE_CONTEXT_RE = /医疗|医院|药房|药店|心理|精神|宗教|政治|成人|殡葬|丧葬|怀孕|流产|约会/;
-const EVENT_KIND_LABEL = { buy: '买入', repair: '修补', refund: '退货', transfer: '转手' } as const;
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
@@ -70,30 +81,21 @@ function str(card: StoryCard | undefined, key: string): string | null {
 }
 
 function countBucket(value: number, unit: string): string {
-  if (value <= 0) return `0 ${unit}（未记录）`;
+  if (value <= 0) return `0 ${unit}`;
   if (value < 10) return `0–9 ${unit}`;
   if (value < 50) return `10–49 ${unit}`;
   if (value < 200) return `50–199 ${unit}`;
   return `200 ${unit}以上`;
 }
 
-function ratioBucket(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return '比例暂不展示';
-  const v = Math.max(0, Math.min(1, value));
-  if (v < 0.25) return '0%–25%';
-  if (v < 0.5) return '25%–50%';
-  if (v < 0.75) return '50%–75%';
-  return '75%–100%';
-}
-
 function timeSlot(hour: number): string {
-  if (hour < 6) return '深夜时段';
-  if (hour < 9) return '早间时段';
-  if (hour < 12) return '上午时段';
-  if (hour < 14) return '午间时段';
-  if (hour < 18) return '下午时段';
-  if (hour < 21) return '傍晚时段';
-  return '夜间时段';
+  if (hour < 6) return '深夜';
+  if (hour < 9) return '早上';
+  if (hour < 12) return '上午';
+  if (hour < 14) return '中午';
+  if (hour < 18) return '下午';
+  if (hour < 21) return '傍晚';
+  return '晚上';
 }
 
 function coarseAnchorDate(isoDate: string, audience: PrivacyLevel): string {
@@ -120,6 +122,18 @@ function cleanShortText(text: string, max = 120): string {
   return oneLine.length > max ? `${oneLine.slice(0, max - 1)}…` : oneLine;
 }
 
+function cleanName(text: string): string {
+  return text.replace(/[（(]虚构[）)]/g, '').trim();
+}
+
+function countWord(n: number): string {
+  return n === 1 ? '一' : String(n);
+}
+
+function isCoffeeCategory(category: string): boolean {
+  return /咖啡|茶饮/.test(category);
+}
+
 function trustedMemories(data: YearbookData) {
   return getMemoriesForAudience(data.memories, 'trusted').filter((m) => !isDarkMemory(m));
 }
@@ -128,6 +142,11 @@ function visibleMemoriesForLocation(data: YearbookData, audience: PrivacyLevel) 
   if (audience === 'self') return data.memories.filter((m) => !m.skipped);
   if (audience === 'public') return [];
   return trustedMemories(data);
+}
+
+function isNightParts(ts: string, localTz: string): boolean {
+  const hour = getZonedDateParts(ts, localTz).hour;
+  return hour >= 22 || hour < 6;
 }
 
 function buildNightDraft(data: YearbookData, audience: PrivacyLevel): SceneDraft {
@@ -151,63 +170,213 @@ function buildNightDraft(data: YearbookData, audience: PrivacyLevel): SceneDraft
       candidates.push({ ts: e.ts, localTz: e.localTz, kind: 'prompt', evidenceIds: e.evidenceIds });
     } else if (e.kind === 'permission_decision' && (e.decision === 'allow' || e.decision === 'deny')) {
       candidates.push({ ts: e.ts, localTz: e.localTz, kind: 'permission', evidenceIds: e.evidenceIds });
+    } else if (e.kind === 'tool_call' && !e.isSidechain) {
+      candidates.push({
+        ts: e.ts, localTz: e.localTz, kind: 'tool', toolName: e.toolName, evidenceIds: e.evidenceIds,
+      });
     }
   }
 
   candidates.sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts) || a.ts.localeCompare(b.ts));
-  const latest = candidates[0];
-  const evidenceIds = unique(candidates.flatMap((c) => c.evidenceIds)).slice(0, 20);
+  const nightCandidates = candidates.filter((c) => isNightParts(c.ts, c.localTz));
+  const pool = nightCandidates.length > 0 ? nightCandidates : candidates;
+  const latest = pool[0];
+  const evidenceIds = unique(pool.flatMap((c) => c.evidenceIds)).slice(0, 20);
   if (!latest) {
     return {
-      headline: '夜里这一段，记录里是空白的。',
-      lines: ['不把空白补成故事。'],
+      headline: '夜里这一段，先留白。',
+      lines: ['没有夜里的记录，不把空白补成故事。'],
       status: 'awaiting_input',
       evidenceIds: [],
     };
   }
 
   const p = getZonedDateParts(latest.ts, latest.localTz);
-  const isNight = p.hour >= 22 || p.hour < 6;
-  if (!isNight) {
+  if (!isNightParts(latest.ts, latest.localTz)) {
     return {
-      headline: '最晚的一条记录在白天，夜里留白。',
+      headline: '最晚的一条记录在白天，夜里先留白。',
       lines: ['白天已有记录，夜里不补写。'],
-      facts: [{ label: '年份', value: String(p.year) }],
       status: 'degraded_cases',
       evidenceIds,
     };
   }
 
-  const timeLabel =
-    audience === 'self'
-      ? `${p.month}月${p.day}日 ${pad2(p.hour)}:${pad2(p.minute)}`
-      : audience === 'trusted'
-        ? `${p.month}月 · ${timeSlot(p.hour)}`
-        : `第${Math.ceil(p.month / 3)}季度 · ${p.hour < 5 ? '深夜宽区间' : '夜间宽区间'}`;
+  const selfTime = `${p.month}月${p.day}日，${pad2(p.hour)}:${pad2(p.minute)}`;
+  const coarseTime =
+    audience === 'trusted'
+      ? `${p.month}月 · ${timeSlot(p.hour)}`
+      : `第${Math.ceil(p.month / 3)}季度 · ${p.hour < 5 ? '深夜' : '夜间'}`;
 
   let action: string;
   if (latest.kind === 'commit') {
-    action = `那晚 ${timeLabel}，还在提交代码。`;
+    action = '你还在提交代码。';
   } else if (latest.kind === 'prompt') {
-    action = `那晚 ${timeLabel}，还在和 Agent 说话。`;
+    action = '你还在和Agent说话。';
   } else if (latest.kind === 'permission') {
-    action = `那晚 ${timeLabel}，还在确认 Agent 的操作。`;
-  } else {
-    if (audience === 'self' && latest.merchant?.trim()) {
-      action = `那晚 ${timeLabel}，在${latest.merchant.trim()}有一笔消费记录。`;
-    } else if (audience === 'trusted' && latest.category) {
-      action = `那晚 ${timeLabel}，有一笔${latest.category}消费记录。`;
+    action = '你还在帮Agent确认下一步。';
+  } else if (latest.kind === 'tool') {
+    if (latest.toolName && /^(Edit|Write|NotebookEdit)$/i.test(latest.toolName)) {
+      action = '你还在和Agent改东西。';
+    } else if (latest.toolName === 'Bash') {
+      action = '你还在和Agent跑命令。';
     } else {
-      action = `那晚 ${timeLabel}，有一笔消费记录。`;
+      action = '你还在和Agent忙事情。';
+    }
+  } else {
+    const place = cleanName(latest.merchant ?? '');
+    if (audience === 'self' && place) {
+      action = isCoffeeCategory(latest.category ?? '')
+        ? `你在${place}买了杯喝的。`
+        : `你在${place}花了一笔钱。`;
+    } else {
+      action = '你有一笔夜里的开销。';
     }
   }
 
   return {
-    headline: cleanShortText(action),
-    lines: ['只记这一刻有动作，不往后推断。'],
-    facts: [{ label: '时刻口径', value: audience === 'self' ? latest.localTz : '粗化时段' }],
+    headline: cleanShortText(audience === 'self' ? `${selfTime}。${action}` : `${coarseTime}，${action}`),
+    lines: ['只记这一刻，不猜你几点睡。'],
     status: 'ready',
     evidenceIds,
+  };
+}
+
+function buildOrdinaryDayDraft(
+  data: YearbookData,
+  audience: PrivacyLevel,
+  safePurchases: Transaction[],
+  humanPrompts: AgentEvent[],
+  nonBotCommits: GitCommit[],
+): SceneDraft {
+  const sensitiveDays = new Set<string>();
+  for (const t of data.transactions) {
+    if (t.kind === 'purchase' && inYear(t.tsAuth, t.localTz, data.year) && isSensitiveContext(t.category, t.merchant)) {
+      sensitiveDays.add(localDayKey(t.tsAuth, t.localTz));
+    }
+  }
+
+  const groups = new Map<string, OrdinaryDayGroup>();
+  const touch = (key: string): OrdinaryDayGroup => {
+    const existing = groups.get(key);
+    if (existing) return existing;
+    const next: OrdinaryDayGroup = { key, tx: [], prompts: [], tools: [], commits: [] };
+    groups.set(key, next);
+    return next;
+  };
+  for (const t of safePurchases) touch(localDayKey(t.tsAuth, t.localTz)).tx.push(t);
+  for (const e of humanPrompts) touch(localDayKey(e.ts, e.localTz)).prompts.push(e);
+  for (const e of data.agentEvents) {
+    if (e.kind === 'tool_call' && !e.isSidechain && inYear(e.ts, e.localTz, data.year)) {
+      touch(localDayKey(e.ts, e.localTz)).tools.push(e);
+    }
+  }
+  for (const c of nonBotCommits) {
+    if (c.isFork && c.parents.length < 2) continue;
+    touch(localDayKey(c.authorTs, data.timeZone)).commits.push(c);
+  }
+
+  const summaries = [...groups.values()]
+    .filter((g) => !sensitiveDays.has(g.key))
+    .map((g) => {
+      const sourceKinds = (g.tx.length > 0 ? 1 : 0) + (g.prompts.length + g.tools.length > 0 ? 1 : 0) + (g.commits.length > 0 ? 1 : 0);
+      const total = g.tx.length + g.prompts.length + g.commits.length;
+      return { group: g, sourceKinds, total };
+    });
+  const sortedTotals = summaries.map((s) => s.total).sort((a, b) => a - b);
+  const median = sortedTotals.length > 0 ? sortedTotals[Math.floor((sortedTotals.length - 1) / 2)] : 0;
+  const candidates = summaries
+    .filter((s) => s.sourceKinds >= 2 && !(s.total >= 15 && s.total >= Math.max(1, median) * 3))
+    .sort(
+      (a, b) =>
+        b.sourceKinds - a.sourceKinds ||
+        Math.abs(a.total - median) - Math.abs(b.total - median) ||
+        a.group.key.localeCompare(b.group.key),
+    );
+
+  const chosen = candidates[0]?.group;
+  if (!chosen) {
+    return {
+      headline: '普通的一天，先留白。',
+      lines: ['留下的记录太少，不替那天编细节。'],
+      status: 'awaiting_input',
+      evidenceIds: [],
+    };
+  }
+
+  const [, ym, dm] = chosen.key.split('-');
+  const month = Number(ym);
+  const dayNum = Number(dm);
+  const when =
+    audience === 'self'
+      ? `${month}月${dayNum}日`
+      : audience === 'trusted' ? `${month}月的一天` : `第${Math.ceil(month / 3)}季度里的一天`;
+
+  const actions: Array<{ ts: number; slot: string; text: string }> = [];
+  const txSorted = [...chosen.tx].sort(
+    (a, b) => Number(Boolean(a.subscriptionId)) - Number(Boolean(b.subscriptionId)) || Date.parse(a.tsAuth) - Date.parse(b.tsAuth),
+  );
+  const representativeTx = txSorted[0];
+  if (representativeTx) {
+    const place = cleanName(representativeTx.merchant);
+    const category = representativeTx.category;
+    const text =
+      audience === 'public'
+        ? '有一笔日常开销'
+        : audience === 'self' && place
+          ? isCoffeeCategory(category)
+            ? `在${place}买了杯喝的`
+            : /餐饮|食堂|面馆/.test(category)
+              ? `在${place}吃了顿饭`
+              : `在${place}买了${category}`
+          : `买了${category}`;
+    actions.push({
+      ts: Date.parse(representativeTx.tsAuth),
+      slot: timeSlot(getZonedDateParts(representativeTx.tsAuth, representativeTx.localTz).hour),
+      text,
+    });
+  }
+
+  if (chosen.prompts.length + chosen.tools.length > 0) {
+    const hasEdit = chosen.tools.some((e) => e.toolName && /^(Edit|Write|NotebookEdit)$/i.test(e.toolName));
+    const timedAgent = [
+      ...chosen.prompts.map((e) => ({ ts: Date.parse(e.ts), hour: getZonedDateParts(e.ts, e.localTz).hour })),
+      ...chosen.tools.map((e) => ({ ts: Date.parse(e.ts), hour: getZonedDateParts(e.ts, e.localTz).hour })),
+    ].sort((a, b) => a.ts - b.ts)[0];
+    const text = hasEdit
+      ? audience === 'public' ? '让Agent改过东西' : '和Agent改了改东西'
+      : chosen.prompts.length > 1 ? '和Agent说了几轮话' : '和Agent说了话';
+    actions.push({ ts: timedAgent.ts, slot: timeSlot(timedAgent.hour), text });
+  }
+
+  if (chosen.commits.length > 0) {
+    const firstCommit = [...chosen.commits].sort((a, b) => Date.parse(a.authorTs) - Date.parse(b.authorTs))[0];
+    actions.push({
+      ts: Date.parse(firstCommit.authorTs),
+      slot: timeSlot(getZonedDateParts(firstCommit.authorTs, data.timeZone).hour),
+      text: audience === 'public' ? '有代码提交记录' : '提交了代码',
+    });
+  }
+
+  actions.sort((a, b) => a.ts - b.ts);
+  const phrases = actions.map((a) => a.text);
+  const headline = cleanShortText(`${when}，${phrases.slice(0, 2).join('，')}。`);
+  const slots = unique(actions.map((a) => a.slot));
+  const supplement = phrases[2]
+    ? `${actions[2].slot}还${phrases[2]}。`
+    : slots.length >= 2
+      ? `这些动作落在${slots.slice(0, 3).join('和')}。`
+      : `几件事都发生在${slots[0]}前后。`;
+
+  return {
+    headline,
+    lines: [supplement],
+    status: 'ready',
+    evidenceIds: [
+      ...chosen.tx.flatMap((t) => t.evidenceIds),
+      ...chosen.prompts.flatMap((e) => e.evidenceIds),
+      ...chosen.tools.flatMap((e) => e.evidenceIds),
+      ...chosen.commits.flatMap((c) => c.evidenceIds),
+    ],
   };
 }
 
@@ -223,17 +392,14 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
   const c6 = cardByNumber.get(6);
   const c7 = cardByNumber.get(7);
   const c8 = cardByNumber.get(8);
-  const c11 = cardByNumber.get(11);
-  const c12 = cardByNumber.get(12);
 
   const inYearPurchases = data.transactions.filter(
     (t) => t.kind === 'purchase' && inYear(t.tsAuth, t.localTz, data.year),
   );
   const safePurchases = inYearPurchases.filter((t) => !isSensitiveContext(t.category, t.merchant));
-  const nonEssentialSorted = safePurchases
+  const firstPurchase = safePurchases
     .filter((t) => t.essential === false && t.currency === 'CNY')
-    .sort((a, b) => Date.parse(a.tsAuth) - Date.parse(b.tsAuth));
-  const firstPurchase = nonEssentialSorted[0];
+    .sort((a, b) => Date.parse(a.tsAuth) - Date.parse(b.tsAuth))[0];
 
   const nonBotCommits = data.gitCommits
     .filter((c) => !isBotCommit(c, data.settings) && inYear(c.authorTs, data.timeZone, data.year))
@@ -253,14 +419,9 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
         data.memories.some((m) => !m.skipped && Boolean(m.text.trim())) ||
         data.durableItems.length > 0 ||
         data.projects.length > 0;
-      const connected = data.sources.filter((s) => s.connected).length;
       return {
-        headline: `${data.year} 年，普通日子也留下了痕迹。`,
-        lines: ['有记录的翻页，没记录的留白。'],
-        facts: [
-          { label: '年份', value: String(data.year) },
-          { label: '已接入来源', value: `${connected} 个` },
-        ],
+        headline: `你的${data.year}，藏在一些小事里。`,
+        lines: [],
         status: hasSignal ? 'ready' : 'awaiting_input',
         evidenceIds: [],
       };
@@ -271,60 +432,48 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
         const p = getZonedDateParts(iso, tz);
         return `${p.year}-${pad2(p.month)}-${pad2(p.day)}`;
       };
-      const firstNonEss = firstPurchase ? dateOf(firstPurchase.tsAuth, firstPurchase.localTz) : null;
-      const firstPrompt = firstPromptEvent ? dateOf(firstPromptEvent.ts, firstPromptEvent.localTz) : null;
-      const firstCommit = firstCommitEvent ? dateOf(firstCommitEvent.authorTs, data.timeZone) : null;
-      const anchorsFound = [firstNonEss, firstPrompt, firstCommit].filter(Boolean).length;
-      const anchorTimes = [
-        ...(firstPurchase ? [Date.parse(firstPurchase.tsAuth)] : []),
-        ...(firstPromptEvent ? [Date.parse(firstPromptEvent.ts)] : []),
-        ...(firstCommitEvent ? [Date.parse(firstCommitEvent.authorTs)] : []),
-      ];
-      const spanDays = anchorTimes.length >= 2
-        ? Math.round(((Math.max(...anchorTimes) - Math.min(...anchorTimes)) / 86400000) * 10) / 10
-        : null;
-
-      if (anchorsFound === 0) {
+      const labelOf = (iso: string, tz: string) => {
+        const full = dateOf(iso, tz);
+        return audience === 'self' ? full : coarseAnchorDate(full, audience);
+      };
+      if (!firstPurchase && !firstPromptEvent && !firstCommitEvent) {
         return {
-          headline: '年初的三个开头，还没在记录里出现。',
-          lines: ['可以补一句那天做了什么，也可以空着。'],
-          facts: [{ label: '锚点进度', value: '0 / 3' }],
-          status: 'awaiting_input' as const,
+          headline: '一些第一次还没被记下来。',
+          lines: ['可以补一句那天做了什么，也可以先空着。'],
+          status: 'awaiting_input',
+          evidenceIds: [],
         };
       }
-      const lines: string[] = [];
-      if (firstNonEss && firstPurchase) {
-        const when = audience === 'self' ? firstNonEss : coarseAnchorDate(firstNonEss, audience);
-        const what =
-          audience === 'self'
-            ? firstPurchase.merchant || firstPurchase.category
-            : audience === 'trusted' ? firstPurchase.category || '非刚需消费' : '一笔非刚需支出';
-        lines.push(`首笔非刚需：${when} · ${what}`);
-      }
-      if (firstPrompt) lines.push(`第一条给 Agent 的话：${audience === 'self' ? firstPrompt : coarseAnchorDate(firstPrompt, audience)}`);
-      if (firstCommit) lines.push(`首个有效提交：${audience === 'self' ? firstCommit : coarseAnchorDate(firstCommit, audience)}`);
 
-      let headline: string;
-      if (firstNonEss && firstPurchase) {
-        const when = audience === 'self' ? firstNonEss : coarseAnchorDate(firstNonEss, audience);
-        const what =
-          audience === 'self'
-            ? firstPurchase.merchant || firstPurchase.category
-            : audience === 'trusted' ? firstPurchase.category || '非刚需' : '';
-        headline = what ? `${when}，第一笔非刚需花在${what}。` : `${when}，出现了第一笔非刚需支出。`;
-      } else if (firstPrompt) {
-        headline = `${audience === 'self' ? firstPrompt : coarseAnchorDate(firstPrompt, audience)}，第一次和 Agent 说了话。`;
+      const purchaseLabel = firstPurchase ? labelOf(firstPurchase.tsAuth, firstPurchase.localTz) : '';
+      const promptLabel = firstPromptEvent ? labelOf(firstPromptEvent.ts, firstPromptEvent.localTz) : '';
+      const commitLabel = firstCommitEvent ? labelOf(firstCommitEvent.authorTs, data.timeZone) : '';
+      let headline = '';
+      const extras: string[] = [];
+
+      if (firstPurchase) {
+        const what = audience === 'self'
+          ? cleanName(firstPurchase.merchant || firstPurchase.category)
+          : audience === 'trusted' ? firstPurchase.category : '';
+        if (audience === 'self' && what) {
+          headline = `${purchaseLabel}，在${what}记下了一笔小开销。`;
+        } else {
+          headline = what ? `${purchaseLabel}，记下了一笔${what}开销。` : `${purchaseLabel}，记下了一笔日常小开销。`;
+        }
+        if (promptLabel) extras.push(`第一次和Agent说话在${promptLabel}`);
+        if (commitLabel) extras.push(`第一次提交代码在${commitLabel}`);
+      } else if (firstPromptEvent) {
+        headline = `${promptLabel}，第一次和Agent说了话。`;
+        if (commitLabel) extras.push(`第一次提交代码在${commitLabel}`);
       } else {
-        headline = `${firstCommit ? (audience === 'self' ? firstCommit : coarseAnchorDate(firstCommit, audience)) : ''}，留下了第一个提交。`;
+        headline = `${commitLabel}，第一次提交了代码。`;
+        if (promptLabel) extras.push(`第一次和Agent说话在${promptLabel}`);
       }
+
       return {
-        headline: cleanShortText(headline),
-        lines: lines.slice(0, 3),
-        facts: [
-          { label: '锚点进度', value: `${anchorsFound} / 3` },
-          ...(spanDays !== null && audience === 'self' ? [{ label: '首尾相隔', value: `${spanDays} 天` }] : []),
-        ],
-        status: (anchorsFound === 3 ? 'ready' : 'degraded_cases') as StoryCardStatus,
+        headline: cleanShortText(headline, 64),
+        lines: extras.length > 0 ? [cleanShortText(`${extras.join('，')}。`, 80)] : [],
+        status: (firstPurchase && firstPromptEvent && firstCommitEvent ? 'ready' : 'degraded_cases') as StoryCardStatus,
         evidenceIds: unique([
           ...(firstPurchase?.evidenceIds ?? []),
           ...(firstPromptEvent?.evidenceIds ?? []),
@@ -345,32 +494,24 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
       const topMerchant = [...merchantCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0];
       if (!category || count === 0) {
         return {
-          headline: '日常仪式这一页留白。',
-          lines: ['还没有反复出现的品类记录，等本人补一句。'],
+          headline: '常做的那件小事，记录还不够。',
+          lines: ['再多几笔，才看得出它像不像习惯。'],
           status: 'awaiting_input',
         };
       }
       const safeCategory = audience === 'public' || isSensitiveContext(category) ? '日常开销' : category;
       const timeText = medianTime && /^\d{2}:\d{2}$/.test(medianTime)
-        ? audience === 'self' ? `${medianTime} 前后` : `${timeSlot(Number(medianTime.slice(0, 2)))}`
+        ? audience === 'self' ? `${medianTime}前后` : timeSlot(Number(medianTime.slice(0, 2)))
         : null;
-      const headline =
-        audience === 'public'
-          ? `「${safeCategory}」是记录最多的日常品类之一。`
-          : count < 4
-            ? `「${safeCategory}」记了 ${count} 次，次数还少，不急着叫仪式。`
-            : `「${safeCategory}」记了 ${count} 次${timeText ? `，常在 ${timeText}` : ''}。`;
+      const headline = count < 4
+        ? `${safeCategory}记了${count}次，还算不上老习惯。`
+        : `${safeCategory}，今年记了${count}次${timeText ? `，常在${timeText}` : ''}。`;
+      const line = audience === 'self' && topMerchant
+        ? `常去的是${cleanName(topMerchant)}。`
+        : count < 4 ? '再多几笔，才看得出是不是习惯。' : '';
       return {
-        headline: cleanShortText(headline),
-        lines: [
-          ...(topMerchant && audience === 'self' ? [`常出现在：${topMerchant}`] : []),
-          ...(timeText && audience !== 'self' ? [`时段大致在：${timeText}`] : []),
-          ...(count < 4 ? ['再有一些记录，才看得出是否固定。'] : []),
-        ].slice(0, 3),
-        facts: [
-          { label: '记录次数', value: audience === 'public' ? countBucket(count, '次') : `${count} 次` },
-          ...(timeText ? [{ label: '常出现时段', value: timeText }] : []),
-        ],
+        headline: cleanShortText(headline, 64),
+        lines: line ? [line] : [],
         status: c2?.status ?? 'degraded_cases',
         evidenceIds: c2?.evidenceIds ?? [],
       };
@@ -378,51 +519,7 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
 
     night: buildNightDraft(data, audience),
 
-    'ordinary-day': (() => {
-      const days = c11?.caseStudyIds.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)) ?? [];
-      const day = days[0];
-      if (!day) {
-        return {
-          headline: '普通的一天还没被完整记下。',
-          lines: ['可以只补那天真做过的一件小事。'],
-          status: 'awaiting_input',
-        };
-      }
-      const [, ym, dm] = day.split('-');
-      const month = Number(ym);
-      const dayNum = Number(dm);
-      const dayTx = safePurchases.filter((t) => localDayKey(t.tsAuth, t.localTz) === day);
-      const dayPrompts = humanPrompts.filter((e) => localDayKey(e.ts, e.localTz) === day);
-      const dayCommits = nonBotCommits.filter((c) => localDayKey(c.authorTs, data.timeZone) === day);
-      const slots = unique([
-        ...dayTx.map((t) => timeSlot(getZonedDateParts(t.tsAuth, t.localTz).hour)),
-        ...dayPrompts.map((e) => timeSlot(getZonedDateParts(e.ts, e.localTz).hour)),
-      ]);
-      const when =
-        audience === 'self'
-          ? `${month}月${dayNum}日`
-          : audience === 'trusted' ? `${month}月的一天` : `第${Math.ceil(month / 3)}季度里的一天`;
-      const publicCounts = `开销 ${countBucket(dayTx.length, '笔')}、对话 ${countBucket(dayPrompts.length, '次')}`;
-      return {
-        headline:
-          audience === 'public'
-            ? `${when}：${publicCounts}。`
-            : `${when}：${dayTx.length} 笔日常开销、${dayPrompts.length} 次和 Agent 来回、${dayCommits.length} 个提交。`,
-        lines: [
-          ...(slots.length > 0 ? [`落在：${slots.slice(0, 3).join('、')}`] : []),
-          ...(audience === 'self' && dayTx[0] ? [`其中一笔在「${dayTx[0].category}」。`] : []),
-        ].slice(0, 3),
-        facts: [
-          { label: '同日记录', value: audience === 'public' ? countBucket(dayTx.length + dayPrompts.length, '条') : `${dayTx.length + dayPrompts.length + dayCommits.length} 条` },
-        ],
-        status: (dayTx.length + dayPrompts.length + dayCommits.length) >= 3 ? 'ready' : 'degraded_cases',
-        evidenceIds: [
-          ...dayTx.flatMap((t) => t.evidenceIds),
-          ...dayPrompts.flatMap((e) => e.evidenceIds),
-          ...dayCommits.flatMap((c) => c.evidenceIds),
-        ],
-      };
-    })(),
+    'ordinary-day': buildOrdinaryDayDraft(data, audience, safePurchases, humanPrompts, nonBotCommits),
 
     footprint: (() => {
       const cityCounts = new Map<string, number>();
@@ -440,19 +537,17 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
       }
       const cities = [...cityCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
       if (cities.length > 0) {
-        const top = cities[0];
         if (audience === 'public') {
           return {
-            headline: `${cities.length} 座城市留下了地点记录。`,
-            lines: ['具体城市名不在公开版展开。'],
-            facts: [{ label: '有记录的城市', value: `${cities.length} 座` }],
+            headline: `${cities.length}座城市留下了地点记录。`,
+            lines: ['具体是哪几座，这一版不写名字。'],
             status: 'ready',
           };
         }
+        const names = cities.slice(0, 3).map((c) => c[0]).join('、');
         return {
-          headline: `足迹最常落在${top[0]}，有 ${top[1]} 条记录。`,
-          lines: cities.length > 1 ? [`其他留下记录的城市：${cities.slice(1, 4).map((c) => c[0]).join('、')}`] : [],
-          facts: [{ label: '有记录的城市', value: `${cities.length} 座` }],
+          headline: `今年，你去过${cities.length}个城市。`,
+          lines: [`${names}${cities.length > 3 ? '等地方' : ''}，都在记录里。`],
           status: 'ready',
           evidenceIds: cityEvidence,
         };
@@ -470,25 +565,23 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
       const topMerchant = merchants[0];
       if (!topMerchant) {
         return {
-          headline: '足迹这一页留白。',
-          lines: ['没有城市或商户字段，不猜位置。'],
+          headline: '足迹这一页先留白。',
+          lines: ['没填城市，也没常去的商户，不猜你去过哪儿。'],
           status: 'awaiting_input',
         };
       }
       if (audience !== 'self') {
         return {
           headline: audience === 'public'
-            ? '留下了足迹记录，具体地点在公开版省略。'
-            : `常去的品类是「${topMerchant[1].category}」，具体商户不展开。`,
-          lines: [audience === 'public' ? '不猜没有填写的城市。' : '没有填写城市，地点只落到品类。'],
-          facts: [{ label: '常去品类频次', value: audience === 'public' ? countBucket(topMerchant[1].count, '次') : `${topMerchant[1].count} 次` }],
+            ? '有一些外出的开销记录，具体位置不展开。'
+            : `常买的是「${topMerchant[1].category}」，只是没填城市。`,
+          lines: [],
           status: topMerchant[1].count >= 2 ? 'ready' : 'degraded_cases',
         };
       }
       return {
-        headline: `常去的地方是${topMerchant[0]}（${topMerchant[1].count} 次）。`,
-        lines: merchants.length > 1 ? [`也常去：${merchants.slice(1, 3).map((m) => m[0]).join('、')}`] : [],
-        facts: [{ label: '常去商户', value: topMerchant[0] }],
+        headline: `${cleanName(topMerchant[0])}，今年去了${countWord(topMerchant[1].count)}次。`,
+        lines: merchants.length > 1 ? [`也常去${merchants.slice(1, 3).map((m) => cleanName(m[0])).join('、')}。`] : [],
         status: topMerchant[1].count >= 2 ? 'ready' : 'degraded_cases',
       };
     })(),
@@ -496,50 +589,57 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
     objects: (() => {
       const userPicked = num(c4, 'userPickedCount') ?? 0;
       const itemCount = num(c4, 'durableItemCount') ?? data.durableItems.length;
-      const eventCount = num(c4, 'durableEventCount') ?? data.durableItems.reduce((s, i) => s + i.events.length, 0);
-      const reviewItems = data.transactions.filter((t) => t.reviewVerdict && !isSensitiveContext(t.merchant, t.category));
+      const reviewItems = data.transactions
+        .filter((t) => t.kind === 'purchase' && t.reviewVerdict && !isSensitiveContext(t.merchant, t.category))
+        .sort((a, b) => Date.parse(b.tsAuth) - Date.parse(a.tsAuth));
       const items = data.durableItems.filter((i) => i.events.length > 0);
-      if (userPicked === 0 && itemCount === 0) {
+      const featured = items[0];
+      if (userPicked === 0 && itemCount === 0 && !featured) {
         return {
-          headline: '物品这一页留白。',
-          lines: ['没有登记耐用品或本人勾选的复议。'],
+          headline: '物品这一页先留白。',
+          lines: ['还没记下修补、转送或回头看的物件。'],
           status: 'awaiting_input',
         };
       }
-      const lines: string[] = [];
-      const featured = items[0];
+
+      const latestReview = reviewItems[0];
+      let reviewLine = '';
+      if (latestReview?.reviewVerdict) {
+        const merchant = cleanName(latestReview.merchant || latestReview.category);
+        if (audience === 'self') {
+          reviewLine = `${merchant}那一件，你写过“${latestReview.reviewVerdict}”。`;
+        } else if (audience === 'trusted') {
+          reviewLine = `回头看那些东西，你留过“${latestReview.reviewVerdict}”这样的话。`;
+        }
+      }
+
       if (featured) {
-        const evs = [...featured.events].sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
-        const evLabel = (e: (typeof evs)[number]) => {
-          const d = getZonedDateParts(e.date, data.timeZone);
-          const datePart = audience === 'self' ? `${d.month}月${d.day}日` : `${d.month}月`;
-          return `${datePart}${EVENT_KIND_LABEL[e.kind]}`;
-        };
-        lines.push(
-          audience === 'self'
-            ? `${featured.name}：${evs.slice(0, 3).map(evLabel).join('，')}`
-            : `一件耐用品留下了 ${evs.length} 个节点。`,
-        );
-      }
-      if (reviewItems.length > 0) {
-        lines.push(
-          audience === 'self'
-            ? `本人复议：${reviewItems.slice(0, 4).map((t) => `${t.merchant || t.category}（${t.reviewVerdict}）`).join('、')}`
-            : `本人判词：${unique(reviewItems.map((t) => t.reviewVerdict ?? '')).join('、')}`,
-        );
-      }
-      return {
-        headline:
+        const repairs = featured.events.filter((e) => e.kind === 'repair').length;
+        const transfers = featured.events.filter((e) => e.kind === 'transfer').length;
+        const name = cleanName(featured.name);
+        const headline =
           audience === 'public'
-            ? `本人勾选复议 ${countBucket(userPicked, '件')}，物品节点 ${countBucket(eventCount, '个')}。`
-            : featured
-              ? `${featured.name}，记了 ${featured.events.length} 个节点。`
-              : `${userPicked} 件东西，本人给了自己的判词。`,
-        lines: lines.slice(0, 3),
-        facts: [
-          { label: '耐用品', value: audience === 'public' ? countBucket(itemCount, '件') : `${itemCount} 件` },
-          { label: '复议勾选', value: audience === 'public' ? countBucket(userPicked, '件') : `${userPicked} 件` },
-        ],
+            ? repairs > 0 ? '有旧东西修过，留了下来。' : '几件旧物，记下了买进或送出的去向。'
+            : repairs > 0
+              ? `${name}，修过${countWord(repairs)}次。`
+              : transfers > 0
+                ? `${name}，后来转给了别人。`
+                : `${name}，买回来后一直留着。`;
+        const repairEvent = [...featured.events].reverse().find((e) => e.kind === 'repair');
+        const detailLine = repairEvent?.note && audience === 'self'
+          ? `最近一次修它，记的是“${repairEvent.note}”。`
+          : '';
+        return {
+          headline: cleanShortText(headline, 64),
+          lines: reviewLine ? [reviewLine] : detailLine ? [detailLine] : [],
+          status: c4?.status ?? 'ready',
+          evidenceIds: c4?.evidenceIds ?? [],
+        };
+      }
+
+      return {
+        headline: audience === 'public' ? '有几件东西，你回头看了一眼。' : `${reviewItems.length}件东西，你回头看了一眼。`,
+        lines: reviewLine ? [reviewLine] : [],
         status: c4?.status ?? 'ready',
         evidenceIds: c4?.evidenceIds ?? [],
       };
@@ -549,27 +649,24 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
       const turns = num(c5, 'humanTurns') ?? 0;
       const allow = num(c5, 'allowCount') ?? 0;
       const deny = num(c5, 'denyCount') ?? 0;
-      const p50 = num(c5, 'burstP50');
-      const compactCount = num(c5, 'compactCount') ?? 0;
       if (turns === 0 && (num(c6, 'failureCount') ?? 0) === 0) {
         return {
-          headline: 'Agent 委托这一页留白。',
-          lines: ['还没有可核对的人类轮次或工具记录。'],
+          headline: '交给Agent做的事，这一页先留白。',
+          lines: ['还没记下一起干活的来回。'],
           status: 'awaiting_input',
         };
       }
+      const headline = audience === 'public'
+        ? `和Agent的一来一回，记下了${countBucket(turns, '轮')}。`
+        : `这一年，你和Agent说了${turns}轮话。`;
+      const line = audience === 'public'
+        ? allow + deny > 0 ? '你点过头让它继续，也喊过先停。' : ''
+        : allow + deny > 0
+          ? `你点头让它继续${allow}次，也叫停过${deny}次。`
+          : '';
       return {
-        headline:
-          audience === 'public'
-            ? `人类轮次 ${countBucket(turns, '轮')}，明确批准 ${countBucket(allow, '次')}。`
-            : `和 Agent 说了 ${turns} 轮，明确批准 ${allow} 次、拒绝 ${deny} 次。`,
-        lines: [
-          p50 !== null ? `两次人类输入之间的连续调用中位数是 ${p50} 次。` : '连续调用样本还不够，只记轮次。',
-        ],
-        facts: [
-          { label: '人类轮次', value: audience === 'public' ? countBucket(turns, '轮') : `${turns} 轮` },
-          { label: 'compact 次数', value: audience === 'public' ? countBucket(compactCount, '次') : `${compactCount} 次` },
-        ],
+        headline,
+        lines: line ? [line] : [],
         status: c5?.status ?? 'degraded_cases',
         evidenceIds: c5?.evidenceIds ?? [],
       };
@@ -582,30 +679,26 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
       const failedVerifiable = c6?.denominators.failedVerifiableTasks ?? 0;
       if (failureCount === 0 && failedVerifiable === 0) {
         return {
-          headline: '记录里没看到工具失败。',
-          lines: ['没接入的部分不替它补写。'],
+          headline: '翻车救场这一页，先留白。',
+          lines: ['没记到工具摔跟头，就不替它补。'],
           status: 'awaiting_input',
         };
       }
       if (rescueRate === null) {
         return {
-          headline:
-            audience === 'public'
-              ? `工具有 ${countBucket(failureCount, '次')}失败，样本不够算救场比例。`
-              : `工具有 ${failureCount} 次失败记录，样本还不够算救场比例。`,
-          lines: [`曾失败且可验证的任务有 ${failedVerifiable} 个。`],
-          facts: [{ label: '救场比例', value: '样本不足暂不计算' }],
+          headline: audience === 'public'
+            ? `工具有${countBucket(failureCount, '次')}没跑成。`
+            : `工具有${failureCount}次没跑成。`,
+          lines: ['后来有没有救回来，记录还看不太全。'],
           status: 'degraded_cases',
           evidenceIds: c6?.evidenceIds.slice(0, 20) ?? [],
         };
       }
       return {
-        headline:
-          audience === 'public'
-            ? `工具失败比例 ${ratioBucket(num(c6, 'failureRate'))}，救回比例 ${ratioBucket(rescueRate)}。`
-            : `${failureCount} 次工具失败之后，有 ${rescuedCount} 个任务把验证跑通了。`,
-        lines: [`可验证的曾失败任务共 ${failedVerifiable} 个。`],
-        facts: [{ label: '救回任务', value: audience === 'public' ? ratioBucket(rescueRate) : `${rescuedCount} 个` }],
+        headline: audience === 'public'
+          ? `工具有${countBucket(failureCount, '次')}没跑成，其中一部分后来又跑通了。`
+          : `${failureCount}次没跑成之后，有${rescuedCount}件事最后跑通了。`,
+        lines: [],
         status: c6?.status ?? 'ready',
         evidenceIds: c6?.evidenceIds.slice(0, 20) ?? [],
       };
@@ -615,44 +708,56 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
       const projectCount = num(c8, 'projectCount') ?? 0;
       const laidDown = num(c8, 'stateLaidDown') ?? 0;
       const hibernating = num(c8, 'stateHibernating') ?? 0;
-      const longRunning = num(c8, 'stateLongRunning') ?? 0;
       const retainedRatio = num(c7, 'approxRetainedRatio');
       if (projectCount === 0 && retainedRatio === null) {
         return {
-          headline: '留下与放下这一页留白。',
-          lines: ['还没有登记项目或留存测量。'],
+          headline: '项目和放下的事，先留白。',
+          lines: ['还没登记项目，也不用硬凑。'],
           status: 'awaiting_input',
         };
       }
+      if (projectCount === 0) {
+        return {
+          headline: '项目清单还没填，这一页先留白。',
+          lines: ['不拿改过的代码行数代替生活。'],
+          status: 'awaiting_input',
+        };
+      }
+
       const restProjects = data.projects
         .filter((p) => !p.isFork && (p.manualState === 'laid_down' || p.manualState === 'hibernating'))
-        .map((p) => p.name);
-      const parts: string[] = [];
-      if (laidDown > 0) parts.push(`放下 ${laidDown} 个`);
-      if (hibernating > 0) parts.push(`冬眠 ${hibernating} 个`);
-      if (longRunning > 0) parts.push(`长跑 ${longRunning} 个`);
+        .map((p) => cleanName(p.name));
+      const restCount = laidDown + hibernating;
+      if (audience === 'public') {
+        return {
+          headline: restCount > 0 ? '有些项目接着做，有些先放下。' : '今年记下了一些做过的项目。',
+          lines: [],
+          status: c8?.status ?? 'ready',
+          evidenceIds: c8?.evidenceIds ?? [],
+        };
+      }
+      if (restCount > 0) {
+        return {
+          headline: `${restCount}个项目，先收进了抽屉。`,
+          lines: audience === 'self' && restProjects.length > 0 ? [`收起来的有${restProjects.slice(0, 2).join('、')}。`] : [],
+          status: c8?.status ?? 'ready',
+          evidenceIds: c8?.evidenceIds ?? [],
+        };
+      }
+      const activeNames = data.projects.filter((p) => !p.isFork).slice(0, 2).map((p) => cleanName(p.name));
       return {
-        headline: cleanShortText(parts.length > 0 ? `项目里，${parts.join('、')}。` : `登记了 ${projectCount} 个项目，去留由本人标注。`),
-        lines: [
-          ...(restProjects.length > 0 && audience === 'self' ? [`本人标过的项目：${restProjects.slice(0, 2).join('、')}`] : []),
-          ...(retainedRatio !== null && audience === 'self' ? [`代码近似留存 ${(retainedRatio * 100).toFixed(1)}%。`] : []),
-        ].slice(0, 3),
-        facts: [
-          { label: '登记项目', value: audience === 'public' ? countBucket(projectCount, '个') : `${projectCount} 个` },
-          { label: '放下或冬眠', value: audience === 'public' ? countBucket(laidDown + hibernating, '个') : `${laidDown + hibernating} 个` },
-        ],
+        headline: `今年记下了${projectCount}个项目。`,
+        lines: audience === 'self' && activeNames.length > 0 ? [`${activeNames.join('、')}，都在清单里。`] : [],
         status: c8?.status ?? 'ready',
         evidenceIds: c8?.evidenceIds ?? [],
       };
     })(),
 
     memory: (() => {
-      const recordedMonths = num(c12, 'recordedMonths') ?? 0;
       if (audience === 'public') {
         return {
           headline: '有些页只留给自己。',
           lines: [],
-          facts: [{ label: '补录月份覆盖', value: ratioBucket(recordedMonths / 12) }],
           status: 'ready',
           evidenceIds: [],
         };
@@ -660,35 +765,25 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
       const pool = audience === 'self'
         ? data.memories.filter((m) => !m.skipped && Boolean(m.text.trim())).sort((a, b) => (a.month ?? 99) - (b.month ?? 99) || a.id.localeCompare(b.id))
         : trustedMemories(data);
-      const darkCount = data.memories.filter(isDarkMemory).length;
       const chosen = pool[pool.length - 1];
       if (!chosen) {
         return {
-          headline: '这一页留白，等本人愿意写。',
-          lines: ['可以只写一句，也可以跳过。'],
-          facts: audience === 'self' ? [{ label: '暗卡', value: `${darkCount} 张（仅自己可见）` }] : [],
+          headline: '这一页留着，等你愿意写。',
+          lines: ['写一句或空着，都可以。'],
           status: 'awaiting_input',
         };
       }
       return {
-        headline: chosen.month ? `${chosen.month} 月，本人留下的一句：` : '本人留下的一句：',
+        headline: chosen.month ? `${chosen.month}月，你写下一句：` : '你写下一句：',
         lines: [cleanShortText(chosen.text, 90)],
-        facts: [
-          ...(chosen.city && audience === 'self' ? [{ label: '地点', value: chosen.city }] : []),
-          ...(audience === 'self' && darkCount > 0 ? [{ label: '暗卡', value: `${darkCount} 张（仅自己可见）` }] : []),
-        ],
         status: 'ready',
         evidenceIds: isDarkMemory(chosen) ? [] : chosen.linkedIds,
       };
     })(),
 
     signature: {
-      headline: '机器留痕，人来署名。',
-      lines: [audience === 'self' ? '这一年由你认领，也由你决定谁能看。' : '只展示经粗化处理的年度痕迹。'],
-      facts: [
-        { label: '年度', value: String(data.year) },
-        { label: '版本', value: audience === 'self' ? '私享本地版' : audience === 'trusted' ? '指定朋友版' : '公网粗粒度版' },
-      ],
+      headline: `${data.year}年，落款是你。`,
+      lines: [audience === 'self' ? '这些小事怎么讲、给谁看，都由你定。' : '这一版只放出适合这个范围看的内容。'],
       status: 'ready',
       evidenceIds: [],
     },
@@ -727,7 +822,7 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
       indexLabel: pad2(spec.number),
       title: spec.title,
       headline: override ? cleanShortText(override.text) : draft.headline,
-      lines: (draft.lines ?? []).filter(Boolean).map((l) => cleanShortText(l, 140)).slice(0, 3),
+      lines: (draft.lines ?? []).filter(Boolean).map((l) => cleanShortText(l, 140)).slice(0, 1),
       facts: (draft.facts ?? []).slice(0, 4),
       photos: scenePhotos,
       evidenceIds: audience === 'self' ? unique(draft.evidenceIds ?? []).slice(0, 50) : [],
