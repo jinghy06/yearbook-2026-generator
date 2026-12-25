@@ -62,7 +62,8 @@ export function getMemoriesForAudience(memories: readonly MonthlyMemory[], audie
       if (audience === 'self') return true;
       if (audience === 'public') return false;
       const visibilityOk = m.visibility === 'trusted' || m.visibility === 'public';
-      return visibilityOk && m.bystanderConsent === true && !m.skipped && Boolean(m.text.trim());
+      const consentOk = m.whoAlias?.trim() ? m.bystanderConsent === true : true;
+      return visibilityOk && consentOk && !m.skipped && Boolean(m.text.trim());
     })
     .sort((a, b) => (a.month ?? 99) - (b.month ?? 99) || a.id.localeCompare(b.id));
 }

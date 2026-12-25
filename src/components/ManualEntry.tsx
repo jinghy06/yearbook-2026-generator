@@ -54,6 +54,7 @@ function MemoryEditor({ data, month, existing, onDispatch }: MemoryEditorProps) 
   const [bystanderConsent, setBystanderConsent] = useState(Boolean(existing?.bystanderConsent));
   const [linkedIdsText, setLinkedIdsText] = useState(isDark ? '' : (existing?.linkedIds ?? []).join(', '));
   const [caption, setCaption] = useState(existing?.caption ?? '');
+  const [whoAlias, setWhoAlias] = useState(existing?.whoAlias ?? '');
   const [skipped, setSkipped] = useState(Boolean(existing?.skipped));
   const [formError, setFormError] = useState('');
 
@@ -98,6 +99,7 @@ function MemoryEditor({ data, month, existing, onDispatch }: MemoryEditorProps) 
       isDarkCard: isDark,
       theme: themeInfo.theme,
       caption: caption.trim() || undefined,
+      whoAlias: whoAlias.trim() || undefined,
     };
   };
 
@@ -186,6 +188,16 @@ function MemoryEditor({ data, month, existing, onDispatch }: MemoryEditorProps) 
         </div>
       </div>
 
+      <div className="field-group">
+        <label htmlFor="memory-who-alias" className="field-label">涉及他人昵称/代号（可选；留空表示不涉及具体他人）</label>
+        <input
+          id="memory-who-alias" name="whoAlias" type="text" value={whoAlias}
+          placeholder="留空则按上方可见范围直接放行；填写后需勾选旁观者同意"
+          onChange={(e) => setWhoAlias(e.target.value)}
+        />
+        <p className="field-hint">只有填写了涉及他人代号，进入 trusted 朋友版才必须勾选旁观者同意；留空代号按可见范围放行。</p>
+      </div>
+
       {!isDark ? (
         <div className="field-group">
           <label htmlFor="memory-linked" className="field-label">关联证据编号（可选，逗号分隔）</label>
@@ -205,7 +217,7 @@ function MemoryEditor({ data, month, existing, onDispatch }: MemoryEditorProps) 
           <input type="checkbox" name="bystanderConsent" checked={bystanderConsent} onChange={(e) => setBystanderConsent(e.target.checked)} />
           <span>
             <strong>旁观者同意标记</strong>
-            <small>若记忆提到具体他人，需确认对方同意后才进入朋友/公开候选。</small>
+            <small>仅当上方填写了涉及他人代号时需要勾选：未勾选则不进入 trusted 朋友版；他人代号留空时按可见范围直接放行。</small>
           </span>
         </label>
         <label className="checkbox-card">

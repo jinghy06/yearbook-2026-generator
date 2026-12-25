@@ -183,7 +183,10 @@ export function drawShareCard(
 
     ctx.fillStyle = '#171916';
     ctx.font = `500 46px ${SERIF}`;
-    const userLines = wrapCanvasText(ctx, card.front.userText, 790, 8);
+    const safeQuote = card.number === 12 && audience !== 'self' && options.data
+      ? '本受众档位仅展示白名单聚合比例与补录覆盖档位，不展示任何记忆原文。'
+      : card.front.userText;
+    const userLines = wrapCanvasText(ctx, safeQuote, 790, 8);
     userLines.forEach((line, i) => ctx.fillText(line, 156, 866 + i * 68, 800));
 
     ctx.fillStyle = '#1D4E45';

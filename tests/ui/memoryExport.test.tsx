@@ -46,7 +46,7 @@ function buildDataWithMemories(): YearbookData {
       id: 'mem-aug', month: 8, dateText: '2026-08-20', datePrecision: 'exact',
       text: '八月未获同意的他人片段', sensory: '陌生脚步', caption: '八月他人标题',
       visibility: 'public', linkedIds: [], allowEvidenceLink: true, bystanderConsent: false,
-      theme: '注意力与 Agent',
+      whoAlias: 'aug-friend', theme: '注意力与 Agent',
     },
     {
       id: 'mem-oct', month: 10, dateText: '2026 年秋', datePrecision: 'season',
