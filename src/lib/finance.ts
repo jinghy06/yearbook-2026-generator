@@ -201,7 +201,8 @@ export function computeFinanceMetrics(
 
   nonEssentialItems.sort((a, b) => Date.parse(transactionTime(a, timeBasis)) - Date.parse(transactionTime(b, timeBasis)));
   const first = nonEssentialItems[0];
-  const transferGroups = new Map<string, Transaction[]>();
+  const explicitTransferGroups = new Map<string, Transaction[]>();
+  const ungroupedTransfers: Transaction[][] = [];
   const unpairedTransferIds: string[] = [];
   const pairedGroupIds: string[] = [];
   const pairIssues: FinanceMetrics['transfers']['pairIssues'] = [];
@@ -210,35 +211,44 @@ export function computeFinanceMetrics(
 
   for (const t of yearMatched) {
     if (t.kind !== 'transfer') continue;
-    const key = t.transferPairId ?? `__single_${t.id}`;
-    const group = transferGroups.get(key) ?? [];
-    group.push(t);
-    transferGroups.set(key, group);
-  }
-  for (const [key, group] of transferGroups) {
-    const reasons: string[] = [];
-    if (key.startsWith('__single_') || group.length !== 2) {
-      reasons.push(`转账腿数须恰好为 2，当前为 ${group.length}（缺腿、重复或歧义）`);
+    if (typeof t.transferPairId === 'string' && t.transferPairId.trim().length > 0) {
+      const legs = explicitTransferGroups.get(t.transferPairId) ?? [];
+      legs.push(t);
+      explicitTransferGroups.set(t.transferPairId, legs);
+    } else {
+      ungroupedTransfers.push([t]);
     }
-    if (new Set(group.map((t) => t.currency)).size !== 1) reasons.push('转账两腿币种不一致');
-    if (new Set(group.map((t) => t.amountCents)).size !== 1) reasons.push('转账两腿金额不等');
-    if (group.length === 2) {
-      const [a, b] = group;
+  }
+  const groups: Array<{ pairId: string; hasExplicitPairId: boolean; legs: Transaction[] }> = [
+    ...[...explicitTransferGroups.entries()].map(([pairId, legs]) => ({ pairId, hasExplicitPairId: true, legs })),
+    ...ungroupedTransfers.map((legs) => ({ pairId: '', hasExplicitPairId: false, legs })),
+  ];
+  for (const { pairId, hasExplicitPairId, legs } of groups) {
+    const reasons: string[] = [];
+    if (!hasExplicitPairId) {
+      reasons.push('未提供 transferPairId，无法成对核验，转入人工待办');
+    } else if (legs.length !== 2) {
+      reasons.push(`转账腿数须恰好为 2，当前为 ${legs.length}（缺腿、重复或歧义）`);
+    }
+    if (new Set(legs.map((t) => t.currency)).size !== 1) reasons.push('转账两腿币种不一致');
+    if (new Set(legs.map((t) => t.amountCents)).size !== 1) reasons.push('转账两腿金额不等');
+    if (legs.length === 2) {
+      const [a, b] = legs;
       if (!a.accountId || !b.accountId || a.accountId === b.accountId) reasons.push('转账两腿须属于不同账户');
       if (!a.counterAccountId || !b.counterAccountId || a.counterAccountId !== b.accountId || b.counterAccountId !== a.accountId) {
         reasons.push('counterAccountId 未与对腿 accountId 互指');
       }
     }
-    if (group.some((t) => (idCounts.get(t.id) ?? 0) > 1) || new Set(group.map((t) => t.id)).size !== group.length) {
+    if (legs.some((t) => (idCounts.get(t.id) ?? 0) > 1) || new Set(legs.map((t) => t.id)).size !== legs.length) {
       reasons.push('存在重复交易 ID 或配对歧义');
     }
 
-    const legIds = [...new Set(group.map((t) => t.id))];
+    const legIds = [...new Set(legs.map((t) => t.id))];
     if (reasons.length === 0) {
-      pairedGroupIds.push(key);
+      pairedGroupIds.push(pairId);
     } else {
-      pairIssues.push({ pairId: key, legIds, reasons });
-      unpairedTransferIds.push(...group.map((t) => t.id));
+      pairIssues.push({ pairId, legIds, reasons });
+      unpairedTransferIds.push(...legs.map((t) => t.id));
     }
   }
   const uniqueUnpairedTransferIds = [...new Set(unpairedTransferIds)];

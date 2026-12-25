@@ -124,6 +124,33 @@ describe('finance metrics (integer cents, explicit semantics)', () => {
     }
   });
 
+  it('never collides user transferPairId strings with internal missing-pair bookkeeping', () => {
+    const leg = (id: string, pairId: string | undefined, accountId: string, counterAccountId: string) =>
+      tx(id, 'transfer', 8800, {
+        accountId, counterAccountId,
+        ...(pairId !== undefined ? { transferPairId: pairId } : {}),
+      });
+
+    const prefixed = computeFinanceMetrics([
+      leg('p1', '__single_user_supplied', 'A', 'B'),
+      leg('p2', '__single_user_supplied', 'B', 'A'),
+    ], { year: 2026 });
+    expect(prefixed.transfers.pairedGroupIds).toEqual(['__single_user_supplied']);
+    expect(prefixed.transfers.unpairedIds).toEqual([]);
+    expect(prefixed.transfers.pairIssues).toEqual([]);
+
+    const collision = computeFinanceMetrics([
+      leg('c1', '__single_loose', 'A', 'B'),
+      leg('c2', '__single_loose', 'B', 'A'),
+      leg('loose', undefined, 'C', 'D'),
+    ], { year: 2026 });
+    expect(collision.transfers.pairedGroupIds).toEqual(['__single_loose']);
+    expect(collision.transfers.unpairedIds).toEqual(['loose']);
+    expect(collision.transfers.pairIssues).toHaveLength(1);
+    expect(collision.transfers.pairIssues[0]).toMatchObject({ legIds: ['loose'] });
+    expect(collision.transfers.pairIssues[0].reasons.join(' ')).not.toContain('当前为 2');
+  });
+
   it('flags unpaired one-leg transfers for manual review and never treats currency mismatch as CNY', () => {
     const result = computeFinanceMetrics([
       tx('one-leg', 'transfer', 10000, { transferPairId: 'pair-x' }),
