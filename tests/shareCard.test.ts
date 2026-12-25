@@ -6,9 +6,13 @@ import { canvasToPngBlob, drawShareCard, SHARE_CARD_HEIGHT, SHARE_CARD_WIDTH, wr
 function fakeCanvas() {
   const calls: string[] = [];
   const texts: string[] = [];
+  const events: string[] = [];
   const ctx = {
-    fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textBaseline: 'top',
-    fillRect: (x: number, y: number, w: number, h: number) => calls.push(`fillRect:${x},${y},${w},${h}`),
+    fillStyle: '', strokeStyle: '', lineWidth: 1, font: '',
+    _textBaseline: 'alphabetic',
+    get textBaseline() { return this._textBaseline; },
+    set textBaseline(value: string) { this._textBaseline = value; events.push(`baseline:${value}`); },
+    fillRect: (x: number, y: number, w: number, h: number) => { events.push('fillRect'); calls.push(`fillRect:${x},${y},${w},${h}`); },
     strokeRect: () => calls.push('strokeRect'),
     beginPath: () => calls.push('beginPath'),
     moveTo: () => calls.push('moveTo'),
@@ -20,8 +24,9 @@ function fakeCanvas() {
     setLineDash: () => calls.push('setLineDash'),
     save: () => calls.push('save'),
     restore: () => calls.push('restore'),
-    fillText: (text: string) => { texts.push(text); calls.push('fillText'); },
+    fillText: (text: string) => { events.push('fillText'); texts.push(text); calls.push('fillText'); },
     measureText: (text: string) => ({ width: [...text].length * 28 }),
+    __events: events,
   };
   const canvas = {
     width: 0,
@@ -30,7 +35,7 @@ function fakeCanvas() {
     toDataURL: () => 'data:image/png;base64,fake',
     toBlob: (cb: (blob: Blob | null) => void) => cb(new Blob(['png'], { type: 'image/png' })),
   } as unknown as HTMLCanvasElement;
-  return { canvas, calls, texts, ctx };
+  return { canvas, calls, texts, ctx, events };
 }
 
 describe('1080x1920 native Canvas share card', () => {
@@ -38,11 +43,14 @@ describe('1080x1920 native Canvas share card', () => {
     const sample = createFictionalSampleYearbook();
     const card = generateStoryCards(sample)[2];
     card.front.userText = '<script>drawTextOnly()</script>';
-    const { canvas, calls, texts } = fakeCanvas();
+    const { canvas, calls, texts, ctx, events } = fakeCanvas();
     const drawImage = vi.fn();
     (fakeCanvas as unknown as { drawImage?: unknown }).drawImage = drawImage;
 
     drawShareCard(canvas, card);
+    expect(ctx.textBaseline).toBe('top');
+    expect(events.indexOf('baseline:top')).toBeGreaterThanOrEqual(0);
+    expect(events.indexOf('baseline:top')).toBeLessThan(events.indexOf('fillText'));
     expect(canvas.width).toBe(SHARE_CARD_WIDTH);
     expect(canvas.height).toBe(SHARE_CARD_HEIGHT);
     expect(canvas.width).toBe(1080);

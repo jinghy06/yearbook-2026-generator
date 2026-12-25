@@ -112,9 +112,33 @@ export interface GitMetrics {
   };
   subtractionDays: { count: number; dates: string[]; rule: string };
   longestBlankDays: { days: number; note: string };
-  pullRequests: { total: number; merged: number; reviewRelated: number; botExcluded: number };
+  pullRequests: {
+    dataAvailable: boolean;
+    inYearCount: number;
+    yearExcluded: number;
+    total: number;
+    merged: number;
+    reviewRelated: number;
+    botExcluded: number;
+    byBucket: Record<AttributionBucket, number>;
+    nonBotCount: number;
+    attributionDenominator: number;
+    shares: { human: number | null; agent: number | null; unknown: number | null };
+  };
   monthly: Record<number, { human: number; agent: number; unknown: number; total: number; cleanAddedLines: number }>;
   evidenceIds: string[];
+}
+
+export function classifyPullRequest(pr: GitPullRequest, settings: YearbookSettings): AttributionBucket {
+  const login = (pr.authorLogin ?? '').toLowerCase();
+  if (
+    (login && lowerList(settings.botLogins).has(login)) ||
+    login.endsWith('[bot]') ||
+    /^(dependabot|renovate|github-actions)(\b|\[|[-_])/i.test(login)
+  ) return 'ci_bot';
+  if (login && lowerList(settings.agentLogins).has(login)) return 'agent';
+  if (login && lowerList(settings.humanLogins).has(login)) return 'human';
+  return 'unknown';
 }
 
 export function computeGitMetrics(
@@ -124,6 +148,7 @@ export function computeGitMetrics(
     timeZone?: string;
     settings: YearbookSettings;
     pullRequests?: readonly GitPullRequest[];
+    prSourceConnected?: boolean;
     verifiedPatchIds?: readonly string[];
   },
 ): GitMetrics {
@@ -200,12 +225,13 @@ export function computeGitMetrics(
   const cleanDiffLines = cleanAddedLines + cleanDeletedLines;
 
   const agentRelated = nonBotCommits.filter((c) => {
+    if (c.parents.length >= 2) return false;
     const cls = classifications.get(c.sha);
     return cls?.bucket === 'agent' || cls?.localCoauthEvidence !== null;
   });
   const measured = agentRelated.filter((c) => c.retainedCleanLines !== undefined);
   const cleanAddedWithMeasure = measured.reduce(
-    (sum, c) => sum + c.files.filter((f) => !isExcludedFile(f.path, f)).reduce((s, f) => s + f.added, 0),
+    (sum, c) => sum + (c.parents.length >= 2 ? 0 : c.files.filter((f) => !isExcludedFile(f.path, f)).reduce((s, f) => s + f.added, 0)),
     0,
   );
   const retainedCleanLines = measured.reduce((sum, c) => sum + (c.retainedCleanLines ?? 0), 0);
@@ -249,22 +275,23 @@ export function computeGitMetrics(
     }
   }
 
-  const prs = options.pullRequests ?? [];
-  const nonBotPrs = prs.filter((pr) => {
-    const pseudo: GitCommit = {
-      ...nonBotCommits[0],
-      sha: pr.id,
-      authorLogin: pr.authorLogin ?? '',
-      authorName: pr.authorLogin ?? '',
-      authorEmail: undefined,
-      trailers: [],
-      parents: [],
-      files: [],
-      authorTs: pr.createdTs,
-      committerTs: pr.createdTs,
-    } as GitCommit;
-    return !isBotCommit(pseudo, settings);
-  });
+  const allPrs = options.pullRequests ?? [];
+  const inYearPrFiltered = allPrs.filter((pr) =>
+    options.year === undefined ? true : getZonedDateParts(pr.createdTs, timeZone).year === options.year,
+  );
+  const prYearExcluded = allPrs.length - inYearPrFiltered.length;
+  const prById = new Map<string, GitPullRequest>();
+  for (const pr of inYearPrFiltered) if (!prById.has(pr.id)) prById.set(pr.id, pr);
+  const prs = [...prById.values()];
+  const prByBucket: Record<AttributionBucket, number> = { human: 0, agent: 0, ci_bot: 0, unknown: 0 };
+  const nonBotPrs: GitPullRequest[] = [];
+  for (const pr of prs) {
+    const bucket = classifyPullRequest(pr, settings);
+    prByBucket[bucket] += 1;
+    if (bucket !== 'ci_bot') nonBotPrs.push(pr);
+  }
+  const prDenom = nonBotPrs.length;
+  const prDataAvailable = (options.pullRequests !== undefined && options.pullRequests.length > 0) || options.prSourceConnected === true;
 
   return {
     ...(options.year !== undefined ? { year: options.year } : {}),
@@ -306,7 +333,7 @@ export function computeGitMetrics(
       isApproximate: true,
       measuredCommitCount: measured.length,
       agentRelatedCommitCount: agentRelated.length,
-      coverageNote: '近似留存：仅统计带 retainedCleanLines 后续快照测量的 Agent 相关提交，无 checkpoint 快照的部分不补算，也不以 LOC 衡量价值。',
+      coverageNote: '近似留存：仅统计带 retainedCleanLines 后续快照测量的非 merge Agent 相关提交，merge 与无快照提交均不进分母，也不以 LOC 衡量价值。',
     },
     subtractionDays: {
       count: subtractionDates.length,
@@ -318,12 +345,26 @@ export function computeGitMetrics(
       note: '观测窗口内（首个至末个非 Bot 提交之间）连续无非 Bot 提交的完整日数；留白不等于摸鱼或低谷',
     },
     pullRequests: {
-      total: nonBotPrs.length,
+      dataAvailable: prDataAvailable,
+      inYearCount: prs.length,
+      yearExcluded: prYearExcluded,
+      total: prDenom,
       merged: nonBotPrs.filter((pr) => pr.state === 'merged').length,
       reviewRelated: nonBotPrs.filter((pr) => pr.kind === 'review' || pr.kind === 'test').length,
-      botExcluded: prs.length - nonBotPrs.length,
+      botExcluded: prs.length - prDenom,
+      byBucket: prByBucket,
+      nonBotCount: prDenom,
+      attributionDenominator: prDenom,
+      shares: {
+        human: prDenom > 0 ? prByBucket.human / prDenom : null,
+        agent: prDenom > 0 ? prByBucket.agent / prDenom : null,
+        unknown: prDenom > 0 ? prByBucket.unknown / prDenom : null,
+      },
     },
     monthly,
-    evidenceIds: [...new Set(nonBotCommits.flatMap((c) => c.evidenceIds))],
+    evidenceIds: [...new Set([
+      ...nonBotCommits.flatMap((c) => c.evidenceIds),
+      ...nonBotPrs.flatMap((pr) => pr.evidenceIds),
+    ])],
   };
 }

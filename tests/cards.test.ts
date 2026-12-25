@@ -124,6 +124,82 @@ describe('fictional sample and 12-card generator', () => {
     expect(after.find((c) => c.id === 'card-04')?.privacy).toBe('trusted');
   });
 
+  it('keeps subscription amounts grouped by currency on card-03 and formats migration month consistently', () => {
+    const mixed = createEmptyYearbook(2026);
+    mixed.subscriptions.push(
+      { id: 'sub-cny', name: '人民币订阅', category: '订阅', currency: 'CNY', startMonth: '2026-01', monthlyPriceCents: 10000, priceChanges: [], activeMonths: [], evidenceIds: [] },
+      { id: 'sub-usd', name: '美元订阅', category: '订阅', currency: 'USD', startMonth: '2026-01', monthlyPriceCents: 20000, priceChanges: [], activeMonths: [], evidenceIds: [] },
+    );
+    mixed.transactions.push(
+      { id: 'tc', kind: 'purchase', amountCents: 10000, currency: 'CNY', tsAuth: '2026-01-01T08:00:00+08:00', localTz: 'Asia/Shanghai', merchant: 'CNY商户', category: '订阅', accountId: 'a', subscriptionId: 'sub-cny', evidenceIds: [] },
+      { id: 'tu', kind: 'purchase', amountCents: 20000, currency: 'USD', tsAuth: '2026-01-01T08:00:00+08:00', localTz: 'America/New_York', merchant: 'USD商户', category: '订阅', accountId: 'a', subscriptionId: 'sub-usd', evidenceIds: [] },
+    );
+    const card03 = generateStoryCards(mixed).find((c) => c.number === 3)!;
+    expect(card03.metrics.paidCentsCny).toBe(10000);
+    expect(card03.metrics.otherCurrencyPaymentCount).toBe(1);
+    const card03Text = JSON.stringify([card03.front.headline, card03.back.legend, card03.back.exclusions]);
+    expect(card03Text).not.toContain('¥300.00');
+    expect(card03Text).not.toContain('¥200.00');
+    expect(card03Text).toContain('USD');
+
+    const sampleCard02 = generateStoryCards(createFictionalSampleYearbook()).find((c) => c.number === 2)!;
+    expect(String(sampleCard02.metrics.migrationMonth)).toMatch(/^2026-\d{2}$/);
+    expect(JSON.stringify(sampleCard02.back.legend)).not.toContain('0 月');
+    expect(JSON.stringify(sampleCard02.back.legend)).toContain('7 月');
+  });
+
+  it('uses taskLayer coding/exploration denominators on card-05 and PR four-bucket metrics on card-09', () => {
+    const data = createFictionalSampleYearbook();
+    const cardsNoPr = generateStoryCards(data);
+    const card05 = cardsNoPr[4];
+    expect(card05.denominators.codingVerifiableTasks).toBe(24);
+    expect(card05.metrics.codingVerifiableTasks).toBe(24);
+    expect(card05.metrics.explorationVerifiableTasks).toBe(0);
+    expect(String(card05.back.formula)).toContain('taskLayer');
+    const card09MissingPr = cardsNoPr[8];
+    expect(card09MissingPr.status).toBe('degraded_cases');
+    expect(String(card09MissingPr.metrics.prDataStatus)).toContain('未接入');
+    expect(card09MissingPr.metrics.prHumanShare).toBeNull();
+    expect(JSON.stringify(card09MissingPr.back.legend)).toContain('PR');
+
+    data.gitPullRequests.push(
+      { id: 'pr-1', repoId: 'r', authorLogin: 'demo-author', createdTs: '2026-05-01T10:00:00+08:00', state: 'merged', evidenceIds: ['ev-pr1'] },
+      { id: 'pr-2', repoId: 'r', authorLogin: 'demo-cloud-agent', createdTs: '2026-05-02T10:00:00+08:00', state: 'open', evidenceIds: ['ev-pr2'] },
+      { id: 'pr-3', repoId: 'r', authorLogin: 'other-user', createdTs: '2026-05-03T10:00:00+08:00', state: 'open', evidenceIds: ['ev-pr3'] },
+      { id: 'pr-4', repoId: 'r', authorLogin: 'dependabot[bot]', createdTs: '2026-05-04T10:00:00+08:00', state: 'open', evidenceIds: ['ev-pr4'] },
+    );
+    const card09WithPr = generateStoryCards(data).find((c) => c.number === 9)!;
+    expect(card09WithPr.status).toBe('ready');
+    expect(card09WithPr.metrics.prHumanShare).toBeCloseTo(1 / 3);
+    expect(card09WithPr.metrics.prAgentShare).toBeCloseTo(1 / 3);
+    expect(card09WithPr.metrics.prUnknownShare).toBeCloseTo(1 / 3);
+    expect(card09WithPr.denominators.nonBotPullRequests).toBe(3);
+    expect(card09WithPr.evidenceIds).toContain('ev-pr1');
+  });
+
+  it('gates card-07 retention display everywhere by measuredCommitCount denominator', () => {
+    const data = createEmptyYearbook(2026);
+    data.settings.agentLogins = ['agent-x'];
+    for (let i = 0; i < 12; i += 1) {
+      data.gitCommits.push({
+        sha: `agent-${i}`, repoId: 'r1', authorName: 'Agent', authorLogin: 'agent-x',
+        authorTs: `2026-03-${String(i + 1).padStart(2, '0')}T10:00:00+08:00`,
+        committerTs: `2026-03-${String(i + 1).padStart(2, '0')}T10:00:00+08:00`,
+        parents: ['p'], message: 'feat: x', trailers: [],
+        files: [{ path: `src/a${i}.ts`, added: 100, deleted: 0 }],
+        ...(i < 2 ? { retainedCleanLines: 80 } : {}),
+        evidenceIds: [`ev-g-${i}`],
+      });
+    }
+    const card07 = generateStoryCards(data).find((c) => c.number === 7)!;
+    expect(card07.status).toBe('degraded_cases');
+    expect(card07.metrics.approxRetainedRatio).toBeNull();
+    expect(card07.metrics.testDocShare ?? null).toBeNull();
+    const display = JSON.stringify([card07.front.headline, card07.back.legend]);
+    expect(display).not.toContain('80.0%');
+    expect(display).toContain('—');
+  });
+
   it('does not pull previous-year commits or patch duplicates into card-01 first anchors', () => {
     const data = createEmptyYearbook(2026);
     data.gitCommits.push(

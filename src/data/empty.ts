@@ -40,6 +40,12 @@ export function createEmptyYearbook(year = 2026, now = '2026-12-31T23:59:59+08:0
     memories: [],
     links: [],
     cardOverrides: [],
-    settings: { ...DEFAULT_SETTINGS, botLogins: [...DEFAULT_SETTINGS.botLogins] },
+    settings: {
+      ...DEFAULT_SETTINGS,
+      humanLogins: [...DEFAULT_SETTINGS.humanLogins],
+      humanEmails: [...DEFAULT_SETTINGS.humanEmails],
+      agentLogins: [...DEFAULT_SETTINGS.agentLogins],
+      botLogins: [...DEFAULT_SETTINGS.botLogins],
+    },
   };
 }

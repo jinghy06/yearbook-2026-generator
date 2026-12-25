@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyYearbook } from '../src/data/empty';
+import { createFictionalSampleYearbook } from '../src/data/sample';
 import { DataImportError } from '../src/lib/errors';
 import { parseCsvRecords, parseCsvRows } from '../src/lib/csv';
 import {
@@ -126,6 +127,68 @@ describe('JSON project import validation', () => {
     const rd = validateYearbookData(dup);
     expect(rd.ok).toBe(false);
     if (!rd.ok) expect(rd.issues.some((i) => i.message.includes('重复'))).toBe(true);
+  });
+
+  it('rejects wrong primitive types, missing required keys, bad enums and array element types across schema v1', () => {
+    const sample = createFictionalSampleYearbook();
+    type Sample = ReturnType<typeof createFictionalSampleYearbook>;
+    type Mutator = (d: Sample) => void;
+    const cases: Array<[string, Mutator]> = [
+      ['tx essential string', (d) => { (d.transactions[0] as unknown as Record<string, unknown>).essential = 'false'; }],
+      ['tx unknownSource string', (d) => { (d.transactions.find((t) => t.kind === 'purchase') as unknown as Record<string, unknown>).unknownSource = 'false'; }],
+      ['tx missing accountId', (d) => { delete (d.transactions[0] as unknown as Record<string, unknown>).accountId; }],
+      ['tx evidenceIds element', (d) => { (d.transactions[0].evidenceIds as unknown[]) = ['ok', 12]; }],
+      ['tx reviewVerdict enum', (d) => { (d.transactions[0] as unknown as Record<string, unknown>).reviewVerdict = '后悔'; }],
+      ['agent isSidechain string', (d) => { (d.agentEvents.find((e) => e.isSidechain !== undefined) as unknown as Record<string, unknown>).isSidechain = 'false'; }],
+      ['agent inputKind enum', (d) => { (d.agentEvents[0] as unknown as Record<string, unknown>).inputKind = 'human_like'; }],
+      ['agent verificationPassed string', (d) => { (d.agentEvents.find((e) => e.kind === 'verification') as unknown as Record<string, unknown>).verificationPassed = 'true'; }],
+      ['agent outcome enum', (d) => { (d.agentEvents.find((e) => e.kind === 'tool_call') as unknown as Record<string, unknown>).outcome = 'maybe'; }],
+      ['agent decision enum', (d) => { (d.agentEvents.find((e) => e.kind === 'permission_decision') as unknown as Record<string, unknown>).decision = 'yes'; }],
+      ['agent durationMs float', (d) => { (d.agentEvents.find((e) => e.durationMs !== undefined) as unknown as Record<string, unknown>).durationMs = 1.5; }],
+      ['agent usage nested key', (d) => { (d.agentEvents.find((e) => e.usage) as unknown as Record<string, Record<string, unknown>>).usage.inputTokens = '100'; }],
+      ['git isFork string', (d) => { (d.gitCommits[0] as unknown as Record<string, unknown>).isFork = 'false'; }],
+      ['git isPrivateRepo string', (d) => { (d.gitCommits[0] as unknown as Record<string, unknown>).isPrivateRepo = 'false'; }],
+      ['git file lockfile string', (d) => { (d.gitCommits[0].files[0] as unknown as Record<string, unknown>).lockfile = 'false'; }],
+      ['git file generated string', (d) => { (d.gitCommits[0].files[0] as unknown as Record<string, unknown>).generated = 'yes'; }],
+      ['git file vendor/minified/formattingOnly types', (d) => {
+        const f = d.gitCommits[0].files[0] as unknown as Record<string, unknown>;
+        f.vendor = 'false'; f.minified = 1; f.formattingOnly = 'no';
+      }],
+      ['git parents element', (d) => { (d.gitCommits[0].parents as unknown[]) = [123]; }],
+      ['git trailers element', (d) => { (d.gitCommits[0].trailers as unknown[]) = [false]; }],
+      ['git missing committerTs', (d) => { delete (d.gitCommits[0] as unknown as Record<string, unknown>).committerTs; }],
+      ['pr kind enum and evidenceIds', (d) => { (d.gitPullRequests as unknown[]).push({ id: 'pr1', repoId: 'r', authorLogin: 'a', createdTs: '2026-01-01T00:00:00+08:00', state: 'open', kind: 'bogus', evidenceIds: [] }); }],
+      ['pr missing id', (d) => { (d.gitPullRequests as unknown[]).push({ repoId: 'r', createdTs: '2026-01-01T00:00:00+08:00', state: 'open', evidenceIds: [] }); }],
+      ['subscription priceChange nested', (d) => { (d.subscriptions[0].priceChanges as unknown[]) = [{ month: '2026-13', monthlyPriceCents: '300' }]; }],
+      ['subscription activeMonths format', (d) => { (d.subscriptions[0].activeMonths as unknown[]) = ['January']; }],
+      ['subscription missing category', (d) => { delete (d.subscriptions[0] as unknown as Record<string, unknown>).category; }],
+      ['durable event kind and costCents', (d) => { (d.durableItems[0].events[0] as unknown as Record<string, unknown>).kind = 'lost'; (d.durableItems[0].events[0] as unknown as Record<string, unknown>).costCents = -1; }],
+      ['project notPlanned string', (d) => { (d.projects[0] as unknown as Record<string, unknown>).notPlanned = 'false'; }],
+      ['project manualState enum', (d) => { (d.projects[0] as unknown as Record<string, unknown>).manualState = 'newborn'; }],
+      ['memory isDarkCard string', (d) => { (d.memories[0] as unknown as Record<string, unknown>).isDarkCard = 'false'; }],
+      ['memory bystanderConsent string', (d) => { (d.memories[0] as unknown as Record<string, unknown>).bystanderConsent = 'true'; }],
+      ['memory visibility enum', (d) => { (d.memories[0] as unknown as Record<string, unknown>).visibility = 'everyone'; }],
+      ['link status/method/userShareRatio', (d) => { (d.links[0] as unknown as Record<string, unknown>).status = 'approved'; (d.links[0] as unknown as Record<string, unknown>).userShareRatio = 2; }],
+      ['override hidden string', (d) => { (d.cardOverrides[0] as unknown as Record<string, unknown>).hidden = 'false'; }],
+      ['source connected string', (d) => { (d.sources[0] as unknown as Record<string, unknown>).connected = 'true'; }],
+      ['evidence parserVersion missing', (d) => { delete (d.evidence[0] as unknown as Record<string, unknown>).parserVersion; }],
+      ['settings array type', (d) => { (d.settings as unknown as Record<string, unknown>).humanLogins = 'me'; }],
+      ['unknown nested field', (d) => { (d.transactions[0] as unknown as Record<string, unknown>).extraField = 1; }],
+    ];
+    for (const [label, mutate] of cases) {
+      const copy = structuredClone(sample);
+      mutate(copy as Sample);
+      expect(validateYearbookData(copy).ok, label).toBe(false);
+      expect(() => importYearbookJson(JSON.stringify(copy)), label).toThrow(DataImportError);
+    }
+  });
+
+  it('validates boolean flags inside CSV filesJson entries', () => {
+    const csv = [
+      'sha,repoId,authorName,authorTs,committerTs,filesJson',
+      's1,r1,Me,2026-01-01T00:00:00+08:00,2026-01-01T00:00:00+08:00,"[{""path"":""package-lock.json"",""added"":10,""deleted"":2,""lockfile"":""false""}]"',
+    ].join('\n');
+    expect(() => parseGitCommitsCsv(csv)).toThrow(/lockfile/);
   });
 
   it('wraps invalid JSON syntax in DataImportError with actionable Chinese message', () => {

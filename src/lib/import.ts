@@ -10,7 +10,6 @@ import {
   type LinkMethod,
   type LinkStatus,
   type PrivacyLevel,
-  type ProjectState,
   type ReviewVerdict,
   type SourceKind,
   type TaskLayer,
@@ -38,9 +37,6 @@ const PRIVACY_LEVELS: readonly PrivacyLevel[] = ['self', 'trusted', 'public'];
 const DATE_PRECISIONS: readonly DatePrecision[] = ['exact', 'month', 'season', 'unknown'];
 const LINK_METHODS: readonly LinkMethod[] = ['explicit_id', 'path', 'time', 'semantic', 'manual'];
 const LINK_STATUSES: readonly LinkStatus[] = ['proposed', 'confirmed', 'rejected', 'partial'];
-const PROJECT_STATES: readonly ProjectState[] = [
-  'newborn', 'long_running', 'restarted', 'hibernating', 'laid_down', 'in_progress',
-];
 const CHAIN_STAGES: readonly ChainStage[] = ['purchase', 'config', 'session', 'diff', 'verification'];
 const SOURCE_KINDS: readonly SourceKind[] = ['bill', 'agent', 'git', 'github_api', 'memory', 'manual'];
 
@@ -88,12 +84,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0;
-}
-
-function isNonNegativeInt(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+function hasOwn(obj: object, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(obj, key);
 }
 
 export function isIsoWithZone(value: string): boolean {
@@ -110,12 +102,27 @@ export function isIsoWithZone(value: string): boolean {
   return Number.isFinite(Date.parse(value));
 }
 
+function isDateOnly(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  return month >= 1 && month <= 12 && day >= 1 && day <= new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+const timeZoneCache = new Map<string, boolean>();
+
 export function isIanaTimeZone(value: string): boolean {
   if (!value || value.trim() !== value) return false;
+  const cached = timeZoneCache.get(value);
+  if (cached !== undefined) return cached;
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: value }).format(new Date('2026-01-01T00:00:00Z'));
+    timeZoneCache.set(value, true);
     return true;
   } catch {
+    timeZoneCache.set(value, false);
     return false;
   }
 }
@@ -149,12 +156,6 @@ function requireEnum<T extends string>(
   }
 }
 
-function requireStringArray(value: unknown, path: string, issues: ImportIssue[]): void {
-  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) {
-    issues.push({ path, message: '必须是字符串数组' });
-  }
-}
-
 function checkDuplicateIds(items: readonly unknown[], key: string, basePath: string, issues: ImportIssue[]): void {
   const seen = new Set<string>();
   items.forEach((item, index) => {
@@ -167,6 +168,263 @@ function checkDuplicateIds(items: readonly unknown[], key: string, basePath: str
     seen.add(id);
   });
 }
+
+type FieldKind =
+  | 'string' | 'boolean' | 'int' | 'number' | 'enum' | 'iso' | 'tz' | 'month'
+  | 'dateOrIso' | 'currency' | 'stringArray' | 'object' | 'array';
+
+interface FieldSpec {
+  kind: FieldKind;
+  required?: boolean;
+  nonEmpty?: boolean;
+  values?: readonly string[];
+  min?: number;
+  max?: number;
+  fields?: Record<string, FieldSpec>;
+  item?: FieldSpec;
+}
+
+function f(kind: FieldKind, extra: Omit<FieldSpec, 'kind'> = {}): FieldSpec {
+  return { kind, ...extra };
+}
+
+const reqStr = (nonEmpty = false) => f('string', { required: true, nonEmpty });
+const optStr = () => f('string');
+const reqBool = () => f('boolean', { required: true });
+const optBool = () => f('boolean');
+const reqInt = (min = 0, max?: number) => f('int', { required: true, min, max });
+const optInt = (min = 0, max?: number) => f('int', { min, max });
+const reqIso = () => f('iso', { required: true });
+const optIso = () => f('iso');
+const reqEnum = (values: readonly string[]) => f('enum', { required: true, values });
+const optEnum = (values: readonly string[]) => f('enum', { values });
+const reqArr = (item: FieldSpec) => f('array', { required: true, item });
+const optObj = (fields: Record<string, FieldSpec>) => f('object', { fields });
+
+function joinPath(path: string, key: string): string {
+  return path ? `${path}.${key}` : key;
+}
+
+function validateObject(
+  obj: Record<string, unknown>,
+  fields: Record<string, FieldSpec>,
+  path: string,
+  issues: ImportIssue[],
+): void {
+  for (const key of Object.keys(obj)) {
+    if (!hasOwn(fields, key)) {
+      issues.push({ path: joinPath(path, key), message: `未定义字段：${key}` });
+    }
+  }
+  for (const [key, spec] of Object.entries(fields)) {
+    const fieldPath = joinPath(path, key);
+    if (!hasOwn(obj, key) || obj[key] === undefined) {
+      if (spec.required) issues.push({ path: fieldPath, message: `缺少必需字段：${key}` });
+      continue;
+    }
+    validateValue(obj[key], spec, fieldPath, issues);
+  }
+}
+
+function validateValue(value: unknown, spec: FieldSpec, path: string, issues: ImportIssue[]): void {
+  switch (spec.kind) {
+    case 'string':
+      if (typeof value !== 'string' || (spec.nonEmpty && value.trim().length === 0)) {
+        issues.push({ path, message: spec.nonEmpty ? '必须是非空字符串' : '必须是字符串' });
+      }
+      break;
+    case 'boolean':
+      if (typeof value !== 'boolean') issues.push({ path, message: `必须是布尔值 true/false，收到 ${typeof value}` });
+      break;
+    case 'int':
+      if (typeof value !== 'number' || !Number.isSafeInteger(value) ||
+          (spec.min !== undefined && value < spec.min) || (spec.max !== undefined && value > spec.max)) {
+        issues.push({ path, message: `必须是安全整数（范围 ${spec.min ?? '-∞'}–${spec.max ?? '+∞'}），收到 ${String(value)}` });
+      }
+      break;
+    case 'number':
+      if (typeof value !== 'number' || !Number.isFinite(value) ||
+          (spec.min !== undefined && value < spec.min) || (spec.max !== undefined && value > spec.max)) {
+        issues.push({ path, message: `必须是数值（范围 ${spec.min ?? '-∞'}–${spec.max ?? '+∞'}），收到 ${String(value)}` });
+      }
+      break;
+    case 'enum':
+      if (typeof value !== 'string' || !spec.values?.includes(value)) {
+        issues.push({ path, message: `枚举值无效：${String(value)}；可选 ${(spec.values ?? []).join(' | ')}` });
+      }
+      break;
+    case 'iso':
+      if (typeof value !== 'string' || !isIsoWithZone(value)) {
+        issues.push({ path, message: `须为带时区的 ISO 8601 时间（如 2026-01-02T08:00:00+08:00），收到 ${String(value)}` });
+      }
+      break;
+    case 'tz':
+      if (typeof value !== 'string' || !isIanaTimeZone(value)) {
+        issues.push({ path, message: `IANA 时区无效：${String(value)}` });
+      }
+      break;
+    case 'month':
+      if (typeof value !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) {
+        issues.push({ path, message: `月份须为 YYYY-MM，收到 ${String(value)}` });
+      }
+      break;
+    case 'dateOrIso':
+      if (typeof value !== 'string' || !(isDateOnly(value) || isIsoWithZone(value))) {
+        issues.push({ path, message: `须为 YYYY-MM-DD 日期或带时区 ISO 时间，收到 ${String(value)}` });
+      }
+      break;
+    case 'currency':
+      if (typeof value !== 'string' || !/^[A-Z]{3}$/.test(value)) {
+        issues.push({ path, message: `币种须为三位大写字母，收到 ${String(value)}` });
+      }
+      break;
+    case 'stringArray':
+      if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) {
+        issues.push({ path, message: '必须是字符串数组（元素均须为 string）' });
+      }
+      break;
+    case 'object':
+      if (!isRecord(value)) issues.push({ path, message: '必须是对象' });
+      else validateObject(value, spec.fields ?? {}, path, issues);
+      break;
+    case 'array':
+      if (!Array.isArray(value)) issues.push({ path, message: '必须是数组' });
+      else if (spec.item) value.forEach((item, index) => validateValue(item, spec.item!, `${path}[${index}]`, issues));
+      break;
+  }
+}
+
+const SETTINGS_FIELDS: Record<string, FieldSpec> = {
+  quietThresholdDays: reqInt(1),
+  humanLogins: f('stringArray', { required: true }),
+  humanEmails: f('stringArray', { required: true }),
+  agentLogins: f('stringArray', { required: true }),
+  botLogins: f('stringArray', { required: true }),
+  sampleMinDenominator: reqInt(1),
+};
+
+const SOURCE_FIELDS: Record<string, FieldSpec> = {
+  id: reqStr(true), kind: reqEnum(SOURCE_KINDS), label: reqStr(true), connected: reqBool(),
+  coverageStart: f('dateOrIso'), coverageEnd: f('dateOrIso'), notes: optStr(),
+};
+
+const EVIDENCE_FIELDS: Record<string, FieldSpec> = {
+  id: reqStr(true), source: reqEnum(['bill', 'agent', 'git', 'github_api', 'memory']),
+  locator: reqStr(true), parserVersion: reqStr(true), capturedAt: reqIso(), note: optStr(),
+};
+
+const TX_FIELDS: Record<string, FieldSpec> = {
+  id: reqStr(true), kind: reqEnum(TRANSACTION_KINDS), amountCents: reqInt(0),
+  currency: f('currency', { required: true }), tsAuth: reqIso(), tsPost: optIso(),
+  experienceStart: optIso(), experienceEnd: optIso(), localTz: f('tz', { required: true }),
+  merchant: f('string', { required: true }), category: reqStr(true), essential: optBool(),
+  accountId: reqStr(true), counterAccountId: optStr(), orderId: optStr(), refundOf: optStr(),
+  transferPairId: optStr(), subscriptionId: optStr(), itemId: optStr(), projectId: optStr(),
+  reviewVerdict: optEnum(REVIEW_VERDICTS), unknownSource: optBool(),
+  evidenceIds: f('stringArray', { required: true }), note: optStr(),
+};
+
+const USAGE_FIELDS: Record<string, FieldSpec> = {
+  inputTokens: reqInt(0), outputTokens: reqInt(0), cacheReadInputTokens: reqInt(0),
+  cacheCreationInputTokens: reqInt(0), model: optStr(),
+};
+
+const AGENT_FIELDS: Record<string, FieldSpec> = {
+  id: reqStr(true), kind: reqEnum(AGENT_KINDS), sessionId: reqStr(true), ts: reqIso(), endTs: optIso(),
+  localTz: f('tz', { required: true }), sourceTool: reqStr(true), taskId: optStr(),
+  taskLayer: optEnum(TASK_LAYERS), promptText: optStr(),
+  inputKind: optEnum(['human', 'tool_result', 'system_reminder', 'command_metadata']),
+  isSidechain: optBool(), toolName: optStr(), callId: optStr(), argsFingerprint: optStr(),
+  outcome: optEnum(['success', 'failure', 'unknown']), durationMs: optInt(0),
+  permissionMode: optStr(), decision: optEnum(['allow', 'deny']), verificationPassed: optBool(),
+  messageId: optStr(), requestId: optStr(), usage: optObj(USAGE_FIELDS),
+  apiEquivalentCents: optInt(0), paidCents: optInt(0), evidenceIds: f('stringArray', { required: true }),
+};
+
+const FILE_CHANGE_FIELDS: Record<string, FieldSpec> = {
+  path: reqStr(true), added: reqInt(0), deleted: reqInt(0),
+  lockfile: optBool(), generated: optBool(), vendor: optBool(), minified: optBool(), formattingOnly: optBool(),
+};
+
+const COMMIT_FIELDS: Record<string, FieldSpec> = {
+  sha: reqStr(true), repoId: reqStr(true), isPrivateRepo: optBool(), isFork: optBool(),
+  authorName: reqStr(true), authorEmail: optStr(), authorLogin: optStr(), authorTs: reqIso(),
+  committerTs: reqIso(), pushTs: optIso(), parents: f('stringArray', { required: true }),
+  message: f('string', { required: true }), trailers: f('stringArray', { required: true }),
+  patchId: optStr(), files: reqArr(f('object', { required: true, fields: FILE_CHANGE_FIELDS })),
+  retainedCleanLines: optInt(0), evidenceIds: f('stringArray', { required: true }),
+};
+
+const PR_FIELDS: Record<string, FieldSpec> = {
+  id: reqStr(true), repoId: reqStr(true), authorLogin: optStr(), createdTs: reqIso(), mergedTs: optIso(),
+  state: reqEnum(['open', 'merged', 'closed']), kind: optEnum(['feature', 'fix', 'test', 'review', 'other']),
+  evidenceIds: f('stringArray', { required: true }),
+};
+
+const SUB_FIELDS: Record<string, FieldSpec> = {
+  id: reqStr(true), name: reqStr(true), category: reqStr(true), currency: f('currency', { required: true }),
+  startMonth: f('month', { required: true }), endMonth: f('month'), monthlyPriceCents: reqInt(0),
+  priceChanges: reqArr(f('object', {
+    required: true,
+    fields: { month: f('month', { required: true }), monthlyPriceCents: reqInt(0) },
+  })),
+  activeMonths: f('array', { required: true, item: f('month') }),
+  linkedAgentTool: optStr(), evidenceIds: f('stringArray', { required: true }),
+};
+
+const DURABLE_FIELDS: Record<string, FieldSpec> = {
+  id: reqStr(true), name: reqStr(true),
+  events: reqArr(f('object', {
+    required: true,
+    fields: {
+      kind: reqEnum(['buy', 'repair', 'refund', 'transfer']), date: f('dateOrIso', { required: true }),
+      costCents: optInt(0), note: optStr(), evidenceIds: f('stringArray', { required: true }),
+    },
+  })),
+};
+
+const PROJECT_FIELDS: Record<string, FieldSpec> = {
+  id: reqStr(true), name: reqStr(true), repoId: optStr(), isPrivateRepo: optBool(), isFork: optBool(),
+  createdAt: reqIso(), lastActiveAt: optIso(), endedAt: optIso(),
+  manualState: optEnum(['hibernating', 'laid_down']), notPlanned: optBool(),
+  restartCount: optInt(0), evidenceIds: f('stringArray', { required: true }),
+};
+
+const MEMORY_FIELDS: Record<string, FieldSpec> = {
+  id: reqStr(true), month: optInt(1, 12), dateText: optStr(), datePrecision: reqEnum(DATE_PRECISIONS),
+  text: f('string', { required: true }), sensory: optStr(), whoAlias: optStr(),
+  linkedIds: f('stringArray', { required: true }), visibility: reqEnum(PRIVACY_LEVELS),
+  allowEvidenceLink: reqBool(), bystanderConsent: reqBool(), skipped: optBool(),
+  isDarkCard: optBool(), theme: optStr(), caption: optStr(),
+};
+
+const LINK_FIELDS: Record<string, FieldSpec> = {
+  id: reqStr(true), src: reqStr(true), dst: reqStr(true), method: reqEnum(LINK_METHODS),
+  triageScore: f('number', { required: true, min: 0, max: 1 }), evidenceIds: f('stringArray', { required: true }),
+  status: reqEnum(LINK_STATUSES), userShareRatio: f('number', { min: 0, max: 1 }), stage: optEnum(CHAIN_STAGES),
+};
+
+const OVERRIDE_FIELDS: Record<string, FieldSpec> = {
+  cardId: reqStr(true), userText: optStr(), privacy: optEnum(PRIVACY_LEVELS), hidden: optBool(),
+};
+
+const ROOT_FIELDS: Record<string, FieldSpec> = {
+  schemaVersion: reqInt(SCHEMA_VERSION, SCHEMA_VERSION), datasetId: reqStr(true), year: reqInt(1900, 2200),
+  title: reqStr(true), timeZone: f('tz', { required: true }), isFictionalDemo: reqBool(), demoNotice: optStr(),
+  createdAt: reqIso(), updatedAt: reqIso(), settings: f('object', { required: true, fields: SETTINGS_FIELDS }),
+  sources: reqArr(f('object', { fields: SOURCE_FIELDS })),
+  evidence: reqArr(f('object', { fields: EVIDENCE_FIELDS })),
+  transactions: reqArr(f('object', { fields: TX_FIELDS })),
+  agentEvents: reqArr(f('object', { fields: AGENT_FIELDS })),
+  gitCommits: reqArr(f('object', { fields: COMMIT_FIELDS })),
+  gitPullRequests: reqArr(f('object', { fields: PR_FIELDS })),
+  subscriptions: reqArr(f('object', { fields: SUB_FIELDS })),
+  durableItems: reqArr(f('object', { fields: DURABLE_FIELDS })),
+  projects: reqArr(f('object', { fields: PROJECT_FIELDS })),
+  memories: reqArr(f('object', { fields: MEMORY_FIELDS })),
+  links: reqArr(f('object', { fields: LINK_FIELDS })),
+  cardOverrides: reqArr(f('object', { fields: OVERRIDE_FIELDS })),
+};
 
 function parseOptionalBoolean(value: string, path: string, issues: ImportIssue[]): boolean | undefined {
   if (value === '') return undefined;
@@ -222,13 +480,10 @@ export function parseTransactionsCsv(text: string): Transaction[] {
 
   for (const { values: v, rowNumber } of records) {
     const base = `rows[${rowNumber - 1}]`;
-    const idPath = `${base}.id`;
-    if (!v.id.trim()) issues.push({ path: idPath, message: 'id 不能为空' });
+    if (!v.id.trim()) issues.push({ path: `${base}.id`, message: 'id 不能为空' });
     requireEnum(v.kind, TRANSACTION_KINDS, `${base}.kind`, issues);
     const amountCents = parseDecimalCents(v.amount, `${base}.amount`, issues);
-    if (!/^[A-Z]{3}$/.test(v.currency)) {
-      issues.push({ path: `${base}.currency`, message: 'currency 须为三位大写字母，如 CNY' });
-    }
+    if (!/^[A-Z]{3}$/.test(v.currency)) issues.push({ path: `${base}.currency`, message: 'currency 须为三位大写字母，如 CNY' });
     requireIso(v.tsAuth, `${base}.tsAuth`, issues);
     requireIso(v.tsPost, `${base}.tsPost`, issues, true);
     requireIso(v.experienceStart, `${base}.experienceStart`, issues, true);
@@ -241,7 +496,7 @@ export function parseTransactionsCsv(text: string): Transaction[] {
     requireEnum(v.reviewVerdict ?? '', REVIEW_VERDICTS, `${base}.reviewVerdict`, issues, true);
 
     const optional = (key: string) => (v[key] ? v[key] : undefined);
-    const tx: Transaction = {
+    result.push({
       id: v.id,
       kind: v.kind as TransactionKind,
       amountCents,
@@ -266,8 +521,7 @@ export function parseTransactionsCsv(text: string): Transaction[] {
       ...(optional('projectId') ? { projectId: v.projectId } : {}),
       ...(v.reviewVerdict ? { reviewVerdict: v.reviewVerdict as ReviewVerdict } : {}),
       ...(v.note ? { note: v.note } : {}),
-    };
-    result.push(tx);
+    });
   }
 
   checkDuplicateIds(result, 'id', 'transactions', issues);
@@ -304,11 +558,7 @@ export function parseAgentEventsCsv(text: string): AgentEvent[] {
     const paidCents = parseOptionalInt(v.paidCents ?? '', `${base}.paidCents`, issues);
 
     const hasUsage =
-      inputTokens !== undefined ||
-      outputTokens !== undefined ||
-      cacheRead !== undefined ||
-      cacheCreate !== undefined ||
-      v.model;
+      inputTokens !== undefined || outputTokens !== undefined || cacheRead !== undefined || cacheCreate !== undefined;
 
     const opt = (key: string) => (v[key] ? v[key] : undefined);
     result.push({
@@ -376,16 +626,14 @@ export function parseGitCommitsCsv(text: string): GitCommit[] {
     if (v.filesJson?.trim()) {
       try {
         const parsed: unknown = JSON.parse(v.filesJson);
-        if (!Array.isArray(parsed)) throw new Error('不是数组');
-        files = parsed.map((entry, fileIndex) => {
-          if (!isRecord(entry) || typeof entry.path !== 'string' || !entry.path) {
-            issues.push({ path: `${base}.filesJson[${fileIndex}].path`, message: '文件 path 不能为空' });
-          }
-          if (!isRecord(entry) || !isNonNegativeInt(entry.added) || !isNonNegativeInt(entry.deleted)) {
-            issues.push({ path: `${base}.filesJson[${fileIndex}]`, message: 'added/deleted 须为非负整数' });
-          }
-          return entry as GitFileChange;
-        });
+        if (!Array.isArray(parsed)) {
+          issues.push({ path: `${base}.filesJson`, message: 'filesJson 必须是数组' });
+        } else {
+          files = parsed.map((entry, fileIndex) => {
+            validateValue(entry, f('object', { fields: FILE_CHANGE_FIELDS }), `${base}.filesJson[${fileIndex}]`, issues);
+            return (isRecord(entry) ? entry : { path: '', added: 0, deleted: 0 }) as unknown as GitFileChange;
+          });
+        }
       } catch {
         issues.push({ path: `${base}.filesJson`, message: 'filesJson 不是合法的 JSON 数组' });
       }
@@ -417,265 +665,26 @@ export function parseGitCommitsCsv(text: string): GitCommit[] {
   return result;
 }
 
-const TOP_LEVEL_KEYS = new Set([
-  'schemaVersion', 'datasetId', 'year', 'title', 'timeZone', 'isFictionalDemo', 'demoNotice',
-  'createdAt', 'updatedAt', 'sources', 'evidence', 'transactions', 'agentEvents', 'gitCommits',
-  'gitPullRequests', 'subscriptions', 'durableItems', 'projects', 'memories', 'links',
-  'cardOverrides', 'settings',
-]);
-
-const ARRAY_KEYS = [
-  'sources', 'evidence', 'transactions', 'agentEvents', 'gitCommits', 'gitPullRequests',
-  'subscriptions', 'durableItems', 'projects', 'memories', 'links', 'cardOverrides',
-] as const;
-
 export function validateYearbookData(input: unknown): { ok: true; data: YearbookData } | { ok: false; issues: ImportIssue[] } {
   const issues: ImportIssue[] = [];
-  if (!isRecord(input)) {
-    return { ok: false, issues: [{ path: 'root', message: '顶层必须是 JSON 对象' }] };
-  }
+  if (!isRecord(input)) return { ok: false, issues: [{ path: 'root', message: '顶层必须是 JSON 对象' }] };
+  validateValue(input, f('object', { fields: ROOT_FIELDS }), '', issues);
 
-  for (const key of Object.keys(input)) {
-    if (!TOP_LEVEL_KEYS.has(key)) issues.push({ path: key, message: `未定义顶层字段：${key}` });
+  const uniqueSpecs: Array<[string, string]> = [
+    ['sources', 'id'], ['evidence', 'id'], ['transactions', 'id'], ['agentEvents', 'id'],
+    ['gitCommits', 'sha'], ['gitPullRequests', 'id'], ['subscriptions', 'id'], ['durableItems', 'id'],
+    ['projects', 'id'], ['memories', 'id'], ['links', 'id'], ['cardOverrides', 'cardId'],
+  ];
+  for (const [key, idKey] of uniqueSpecs) {
+    if (Array.isArray(input[key])) checkDuplicateIds(input[key] as unknown[], idKey, key, issues);
   }
-  if (input.schemaVersion !== SCHEMA_VERSION) {
-    issues.push({ path: 'schemaVersion', message: `仅支持 schemaVersion=${SCHEMA_VERSION}，收到 ${String(input.schemaVersion)}` });
-  }
-  if (typeof input.year !== 'number' || !Number.isInteger(input.year) || input.year < 1900 || input.year > 2200) {
-    issues.push({ path: 'year', message: 'year 须为 1900–2200 的整数' });
-  }
-  for (const key of ['datasetId', 'title'] as const) {
-    if (!isNonEmptyString(input[key])) issues.push({ path: key, message: `${key} 不能为空` });
-  }
-  requireTz(input.timeZone, 'timeZone', issues);
-  if (typeof input.isFictionalDemo !== 'boolean') {
-    issues.push({ path: 'isFictionalDemo', message: 'isFictionalDemo 必须为布尔值（虚构演示须显式标 true）' });
-  }
-  requireIso(input.createdAt, 'createdAt', issues);
-  requireIso(input.updatedAt, 'updatedAt', issues);
-
-  for (const key of ARRAY_KEYS) {
-    if (!Array.isArray(input[key])) issues.push({ path: key, message: '必须是数组（无数据时填 []）' });
-  }
-  if (ARRAY_KEYS.some((key) => !Array.isArray(input[key]))) {
-    return { ok: false, issues };
-  }
-
-  if (!isRecord(input.settings)) {
-    issues.push({ path: 'settings', message: 'settings 必须是对象' });
-  } else {
-    const s = input.settings;
-    if (typeof s.quietThresholdDays !== 'number' || !Number.isInteger(s.quietThresholdDays) || s.quietThresholdDays <= 0) {
-      issues.push({ path: 'settings.quietThresholdDays', message: '须为正整数天数' });
-    }
-    if (typeof s.sampleMinDenominator !== 'number' || !Number.isInteger(s.sampleMinDenominator) || s.sampleMinDenominator < 1) {
-      issues.push({ path: 'settings.sampleMinDenominator', message: '须为正整数' });
-    }
-    for (const key of ['humanLogins', 'humanEmails', 'agentLogins', 'botLogins']) {
-      requireStringArray(s[key], `settings.${key}`, issues);
-    }
-  }
-
-  const sources = input.sources as unknown[];
-  sources.forEach((item, i) => {
-    if (!isRecord(item)) {
-      issues.push({ path: `sources[${i}]`, message: '必须是对象' });
-      return;
-    }
-    requireEnum(item.kind, SOURCE_KINDS, `sources[${i}].kind`, issues);
-    if (!isNonEmptyString(item.id)) issues.push({ path: `sources[${i}].id`, message: 'id 不能为空' });
-    if (typeof item.connected !== 'boolean') issues.push({ path: `sources[${i}].connected`, message: 'connected 须为布尔值' });
-  });
-  checkDuplicateIds(sources, 'id', 'sources', issues);
-
-  const evidence = input.evidence as unknown[];
-  const evidenceSources = ['bill', 'agent', 'git', 'github_api', 'memory'];
-  evidence.forEach((item, i) => {
-    if (!isRecord(item)) {
-      issues.push({ path: `evidence[${i}]`, message: '必须是对象' });
-      return;
-    }
-    if (!isNonEmptyString(item.id)) issues.push({ path: `evidence[${i}].id`, message: 'id 不能为空' });
-    requireEnum(item.source, evidenceSources, `evidence[${i}].source`, issues);
-    if (!isNonEmptyString(item.locator)) issues.push({ path: `evidence[${i}].locator`, message: 'locator 不能为空' });
-    if (!isNonEmptyString(item.parserVersion)) issues.push({ path: `evidence[${i}].parserVersion`, message: 'parserVersion 不能为空' });
-    requireIso(item.capturedAt, `evidence[${i}].capturedAt`, issues);
-  });
-  checkDuplicateIds(evidence, 'id', 'evidence', issues);
-
-  const txs = input.transactions as unknown[];
-  txs.forEach((item, i) => {
-    if (!isRecord(item)) {
-      issues.push({ path: `transactions[${i}]`, message: '必须是对象' });
-      return;
-    }
-    const p = `transactions[${i}]`;
-    if (!isNonEmptyString(item.id)) issues.push({ path: `${p}.id`, message: 'id 不能为空' });
-    requireEnum(item.kind, TRANSACTION_KINDS, `${p}.kind`, issues);
-    if (!isNonNegativeInt(item.amountCents)) issues.push({ path: `${p}.amountCents`, message: 'amountCents 必须是非负安全整数（单位：分，不可传小数或元）' });
-    if (typeof item.currency !== 'string' || !/^[A-Z]{3}$/.test(item.currency)) issues.push({ path: `${p}.currency`, message: 'currency 须为三位大写字母' });
-    requireIso(item.tsAuth, `${p}.tsAuth`, issues);
-    requireIso(item.tsPost, `${p}.tsPost`, issues, true);
-    requireIso(item.experienceStart, `${p}.experienceStart`, issues, true);
-    requireIso(item.experienceEnd, `${p}.experienceEnd`, issues, true);
-    requireTz(item.localTz, `${p}.localTz`, issues);
-    if (typeof item.merchant !== 'string') issues.push({ path: `${p}.merchant`, message: 'merchant 必须为字符串（未知来源可空字符串）' });
-    if (typeof item.category !== 'string' || !item.category) issues.push({ path: `${p}.category`, message: 'category 不能为空' });
-    if (!isNonEmptyString(item.accountId)) issues.push({ path: `${p}.accountId`, message: 'accountId 不能为空' });
-    requireEnum(item.reviewVerdict, REVIEW_VERDICTS, `${p}.reviewVerdict`, issues, true);
-    requireStringArray(item.evidenceIds, `${p}.evidenceIds`, issues);
-    if (item.refundOf === item.id) issues.push({ path: `${p}.refundOf`, message: '退款不能指向自身' });
-  });
-  checkDuplicateIds(txs, 'id', 'transactions', issues);
-
-  const agentEvents = input.agentEvents as unknown[];
-  agentEvents.forEach((item, i) => {
-    if (!isRecord(item)) {
-      issues.push({ path: `agentEvents[${i}]`, message: '必须是对象' });
-      return;
-    }
-    const p = `agentEvents[${i}]`;
-    if (!isNonEmptyString(item.id)) issues.push({ path: `${p}.id`, message: 'id 不能为空' });
-    requireEnum(item.kind, AGENT_KINDS, `${p}.kind`, issues);
-    if (!isNonEmptyString(item.sessionId)) issues.push({ path: `${p}.sessionId`, message: 'sessionId 不能为空' });
-    requireIso(item.ts, `${p}.ts`, issues);
-    requireIso(item.endTs, `${p}.endTs`, issues, true);
-    requireTz(item.localTz, `${p}.localTz`, issues);
-    if (!isNonEmptyString(item.sourceTool)) issues.push({ path: `${p}.sourceTool`, message: 'sourceTool 不能为空' });
-    requireEnum(item.taskLayer, TASK_LAYERS, `${p}.taskLayer`, issues, true);
-    requireEnum(item.outcome, ['success', 'failure', 'unknown'], `${p}.outcome`, issues, true);
-    requireEnum(item.decision, ['allow', 'deny'], `${p}.decision`, issues, true);
-    if (item.apiEquivalentCents !== undefined && !isNonNegativeInt(item.apiEquivalentCents)) issues.push({ path: `${p}.apiEquivalentCents`, message: '须为非负整数分' });
-    if (item.paidCents !== undefined && !isNonNegativeInt(item.paidCents)) issues.push({ path: `${p}.paidCents`, message: '须为非负整数分' });
-    if (item.usage !== undefined) {
-      if (!isRecord(item.usage)) issues.push({ path: `${p}.usage`, message: 'usage 须为对象' });
-      else {
-        for (const k of ['inputTokens', 'outputTokens', 'cacheReadInputTokens', 'cacheCreationInputTokens'] as const) {
-          if (!isNonNegativeInt(item.usage[k])) issues.push({ path: `${p}.usage.${k}`, message: 'token 数须为非负整数' });
-        }
+  if (Array.isArray(input.transactions)) {
+    (input.transactions as unknown[]).forEach((item, i) => {
+      if (isRecord(item) && item.refundOf !== undefined && item.refundOf === item.id) {
+        issues.push({ path: `transactions[${i}].refundOf`, message: '退款不能指向自身' });
       }
-    }
-    requireStringArray(item.evidenceIds, `${p}.evidenceIds`, issues);
-  });
-  checkDuplicateIds(agentEvents, 'id', 'agentEvents', issues);
-
-  const commits = input.gitCommits as unknown[];
-  commits.forEach((item, i) => {
-    if (!isRecord(item)) {
-      issues.push({ path: `gitCommits[${i}]`, message: '必须是对象' });
-      return;
-    }
-    const p = `gitCommits[${i}]`;
-    if (!isNonEmptyString(item.sha)) issues.push({ path: `${p}.sha`, message: 'sha 不能为空' });
-    if (!isNonEmptyString(item.repoId)) issues.push({ path: `${p}.repoId`, message: 'repoId 不能为空' });
-    if (!isNonEmptyString(item.authorName)) issues.push({ path: `${p}.authorName`, message: 'authorName 不能为空' });
-    requireIso(item.authorTs, `${p}.authorTs`, issues);
-    requireIso(item.committerTs, `${p}.committerTs`, issues);
-    requireStringArray(item.parents, `${p}.parents`, issues);
-    requireStringArray(item.trailers, `${p}.trailers`, issues);
-    requireStringArray(item.evidenceIds, `${p}.evidenceIds`, issues);
-    if (!Array.isArray(item.files)) issues.push({ path: `${p}.files`, message: 'files 必须是数组' });
-    else {
-      item.files.forEach((f, j) => {
-        if (!isRecord(f) || typeof f.path !== 'string' || !isNonNegativeInt(f.added) || !isNonNegativeInt(f.deleted)) {
-          issues.push({ path: `${p}.files[${j}]`, message: '文件改动须含 path、非负整数 added/deleted' });
-        }
-      });
-    }
-    if (item.retainedCleanLines !== undefined && !isNonNegativeInt(item.retainedCleanLines)) {
-      issues.push({ path: `${p}.retainedCleanLines`, message: 'retainedCleanLines 须为非负整数' });
-    }
-  });
-  checkDuplicateIds(commits, 'sha', 'gitCommits', issues);
-
-  (input.gitPullRequests as unknown[]).forEach((item, i) => {
-    if (!isRecord(item)) {
-      issues.push({ path: `gitPullRequests[${i}]`, message: '必须是对象' });
-      return;
-    }
-    requireIso(item.createdTs, `gitPullRequests[${i}].createdTs`, issues);
-    requireIso(item.mergedTs, `gitPullRequests[${i}].mergedTs`, issues, true);
-    requireEnum(item.state, ['open', 'merged', 'closed'], `gitPullRequests[${i}].state`, issues);
-  });
-  checkDuplicateIds(input.gitPullRequests as unknown[], 'id', 'gitPullRequests', issues);
-
-  (input.subscriptions as unknown[]).forEach((item, i) => {
-    if (!isRecord(item)) {
-      issues.push({ path: `subscriptions[${i}]`, message: '必须是对象' });
-      return;
-    }
-    if (!isNonNegativeInt(item.monthlyPriceCents)) issues.push({ path: `subscriptions[${i}].monthlyPriceCents`, message: '须为非负整数分' });
-    if (!Array.isArray(item.priceChanges)) issues.push({ path: `subscriptions[${i}].priceChanges`, message: '须为数组' });
-    requireStringArray(item.activeMonths, `subscriptions[${i}].activeMonths`, issues);
-  });
-  checkDuplicateIds(input.subscriptions as unknown[], 'id', 'subscriptions', issues);
-
-  (input.durableItems as unknown[]).forEach((item, i) => {
-    if (!isRecord(item)) {
-      issues.push({ path: `durableItems[${i}]`, message: '必须是对象' });
-      return;
-    }
-    if (!Array.isArray(item.events)) issues.push({ path: `durableItems[${i}].events`, message: '须为数组' });
-  });
-  checkDuplicateIds(input.durableItems as unknown[], 'id', 'durableItems', issues);
-
-  (input.projects as unknown[]).forEach((item, i) => {
-    if (!isRecord(item)) {
-      issues.push({ path: `projects[${i}]`, message: '必须是对象' });
-      return;
-    }
-    requireIso(item.createdAt, `projects[${i}].createdAt`, issues);
-    requireIso(item.lastActiveAt, `projects[${i}].lastActiveAt`, issues, true);
-    requireIso(item.endedAt, `projects[${i}].endedAt`, issues, true);
-    if (item.manualState !== undefined) requireEnum(item.manualState, ['hibernating', 'laid_down'], `projects[${i}].manualState`, issues);
-    requireStringArray(item.evidenceIds, `projects[${i}].evidenceIds`, issues);
-  });
-  checkDuplicateIds(input.projects as unknown[], 'id', 'projects', issues);
-  void PROJECT_STATES;
-
-  (input.memories as unknown[]).forEach((item, i) => {
-    if (!isRecord(item)) {
-      issues.push({ path: `memories[${i}]`, message: '必须是对象' });
-      return;
-    }
-    if (item.month !== undefined && (typeof item.month !== 'number' || !Number.isInteger(item.month) || item.month < 1 || item.month > 12)) {
-      issues.push({ path: `memories[${i}].month`, message: 'month 须为 1–12 的整数' });
-    }
-    requireEnum(item.datePrecision, DATE_PRECISIONS, `memories[${i}].datePrecision`, issues);
-    if (typeof item.text !== 'string') issues.push({ path: `memories[${i}].text`, message: 'text 必须为字符串（可跳过但保留字段）' });
-    requireEnum(item.visibility, PRIVACY_LEVELS, `memories[${i}].visibility`, issues);
-    if (typeof item.allowEvidenceLink !== 'boolean') issues.push({ path: `memories[${i}].allowEvidenceLink`, message: '须为布尔值' });
-    if (typeof item.bystanderConsent !== 'boolean') issues.push({ path: `memories[${i}].bystanderConsent`, message: '须为布尔值' });
-    requireStringArray(item.linkedIds, `memories[${i}].linkedIds`, issues);
-  });
-  checkDuplicateIds(input.memories as unknown[], 'id', 'memories', issues);
-
-  (input.links as unknown[]).forEach((item, i) => {
-    if (!isRecord(item)) {
-      issues.push({ path: `links[${i}]`, message: '必须是对象' });
-      return;
-    }
-    requireEnum(item.method, LINK_METHODS, `links[${i}].method`, issues);
-    requireEnum(item.status, LINK_STATUSES, `links[${i}].status`, issues);
-    if (typeof item.triageScore !== 'number' || !Number.isFinite(item.triageScore) || item.triageScore < 0 || item.triageScore > 1) {
-      issues.push({ path: `links[${i}].triageScore`, message: 'triageScore 须在 0–1（仅排序分，不是概率）' });
-    }
-    if (item.stage !== undefined) requireEnum(item.stage, CHAIN_STAGES, `links[${i}].stage`, issues);
-    if (item.userShareRatio !== undefined && (typeof item.userShareRatio !== 'number' || item.userShareRatio < 0 || item.userShareRatio > 1)) {
-      issues.push({ path: `links[${i}].userShareRatio`, message: 'userShareRatio 须在 0–1' });
-    }
-    requireStringArray(item.evidenceIds, `links[${i}].evidenceIds`, issues);
-  });
-  checkDuplicateIds(input.links as unknown[], 'id', 'links', issues);
-
-  checkDuplicateIds(input.cardOverrides as unknown[], 'cardId', 'cardOverrides', issues);
-  (input.cardOverrides as unknown[]).forEach((item, i) => {
-    if (!isRecord(item) || !isNonEmptyString(item.cardId)) {
-      issues.push({ path: `cardOverrides[${i}].cardId`, message: 'cardId 不能为空' });
-    } else if (item.privacy !== undefined) {
-      requireEnum(item.privacy, PRIVACY_LEVELS, `cardOverrides[${i}].privacy`, issues);
-    }
-  });
+    });
+  }
 
   if (issues.length > 0) return { ok: false, issues };
   return { ok: true, data: input as unknown as YearbookData };

@@ -1,4 +1,4 @@
-import type { AgentEvent, AgentUsage } from '../types/yearbook';
+import type { AgentEvent, AgentUsage, TaskLayer } from '../types/yearbook';
 import { getZonedDateParts } from './finance';
 
 const USER_ACTIVE_WINDOW_MS = 15 * 60 * 1000;
@@ -59,6 +59,16 @@ function percentileRounded(values: readonly number[], p: number): number | null 
 function totalTokens(u?: AgentUsage): number {
   if (!u) return 0;
   return u.inputTokens + u.outputTokens + u.cacheReadInputTokens + u.cacheCreationInputTokens;
+}
+
+export interface TaskLayerStats {
+  taskCount: number;
+  verifiableCount: number;
+  failedVerifiableCount: number;
+  rescuedCount: number;
+  rescueRate: number | null;
+  sampleSufficient: boolean;
+  passAt1: number | null;
 }
 
 export interface AgentMetrics {
@@ -128,6 +138,7 @@ export interface AgentMetrics {
       summary: string;
     }>;
   };
+  byTaskLayer: Record<TaskLayer, TaskLayerStats>;
   compact: { count: number; per100HumanPrompts: number | null };
   monthly: Record<number, { promptCount: number; toolCallCount: number; failureRate: number | null }>;
   evidenceIds: string[];
@@ -280,9 +291,16 @@ export function computeAgentMetrics(
   let firstPassCount = 0;
   const failedTaskSummaries: Array<{ taskId: string; failedCalls: number; passedVerification: boolean; firstTs: number; evidenceIds: string[] }> = [];
   const otherTasks: Array<{ taskId: string; failedCalls: number; passedVerification: boolean; firstTs: number; evidenceIds: string[] }> = [];
+  const makeAcc = () => ({ taskCount: 0, verifiableCount: 0, failedVerifiableCount: 0, rescuedCount: 0, firstPassCount: 0 });
+  const layerAcc: Record<TaskLayer, ReturnType<typeof makeAcc>> = {
+    coding: makeAcc(),
+    exploration: makeAcc(),
+    unknown: makeAcc(),
+  };
 
   for (const [taskId, list] of tasksMap) {
     const sorted = [...list].sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
+    const layer: TaskLayer = sorted.find((e) => e.taskLayer !== undefined)?.taskLayer ?? 'unknown';
     const failedCalls = sorted.filter((e) => e.kind === 'tool_call' && e.outcome === 'failure');
     const verifications = sorted.filter((e) => e.kind === 'verification');
     const firstFailureTs = failedCalls[0] ? Date.parse(failedCalls[0].ts) : Infinity;
@@ -297,6 +315,16 @@ export function computeAgentMetrics(
       evidenceIds: [...new Set(sorted.flatMap((e) => e.evidenceIds))],
     };
     const isVerifiable = verifications.length > 0;
+    const acc = layerAcc[layer];
+    acc.taskCount += 1;
+    if (isVerifiable) {
+      acc.verifiableCount += 1;
+      if (verifications[0]?.verificationPassed === true) acc.firstPassCount += 1;
+      if (failedCalls.length > 0) {
+        acc.failedVerifiableCount += 1;
+        if (passedVerification) acc.rescuedCount += 1;
+      }
+    }
     if (isVerifiable && failedCalls.length > 0) {
       failedVerifiableCount += 1;
       if (passedVerification) rescuedCount += 1;
@@ -339,6 +367,18 @@ export function computeAgentMetrics(
 
   const evidenceIds = [...new Set(scoped.flatMap((e) => e.evidenceIds))];
   const compactCount = scoped.filter((e) => e.kind === 'compact').length;
+  const layerStats = (layer: TaskLayer): TaskLayerStats => {
+    const a = layerAcc[layer];
+    return {
+      taskCount: a.taskCount,
+      verifiableCount: a.verifiableCount,
+      failedVerifiableCount: a.failedVerifiableCount,
+      rescuedCount: a.rescuedCount,
+      rescueRate: a.failedVerifiableCount > 0 ? a.rescuedCount / a.failedVerifiableCount : null,
+      sampleSufficient: a.verifiableCount >= minDenom,
+      passAt1: a.verifiableCount >= minDenom ? a.firstPassCount / a.verifiableCount : null,
+    };
+  };
 
   return {
     sampleMinDenominator: minDenom,
@@ -409,6 +449,11 @@ export function computeAgentMetrics(
       sampleSufficient: verifiableTasks.length >= minDenom,
       passAt1: verifiableTasks.length >= minDenom ? firstPassCount / verifiableTasks.length : null,
       caseStudies,
+    },
+    byTaskLayer: {
+      coding: layerStats('coding'),
+      exploration: layerStats('exploration'),
+      unknown: layerStats('unknown'),
     },
     compact: {
       count: compactCount,

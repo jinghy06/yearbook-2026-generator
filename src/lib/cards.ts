@@ -242,6 +242,7 @@ export function generateStoryCards(data: YearbookData): StoryCard[] {
     timeZone: data.timeZone,
     settings: data.settings,
     pullRequests: data.gitPullRequests,
+    prSourceConnected: data.sources.some((s) => s.kind === 'github_api' && s.connected),
   });
   const nowIso = `${year}-12-31T23:59:59+08:00`;
   const projects = data.projects
@@ -274,7 +275,7 @@ export function generateStoryCards(data: YearbookData): StoryCard[] {
   const ritualWeeks = ritualGroup.items.length > 0
     ? Math.max(1, Math.ceil((Date.parse(`${year}-12-31T00:00:00Z`) - Date.parse(`${year}-01-01T00:00:00Z`) + 86400000) / (7 * 86400000)))
     : 0;
-  const migrationMonth = findMigrationMonth(ritualGroup.items);
+  const migrationMonth = findMigrationMonth(ritualGroup.items, year);
 
   const subStats = data.subscriptions.map((sub) => {
     const paidMonthSet = new Set(
@@ -290,7 +291,23 @@ export function generateStoryCards(data: YearbookData): StoryCard[] {
   });
   const totalPaidMonths = subStats.reduce((s, x) => s + x.paidMonths, 0);
   const totalActiveMonths = subStats.reduce((s, x) => s + x.activeMonths, 0);
-  const totalSubPaidCents = subStats.reduce((s, x) => s + x.paidCents, 0);
+  const subPaidByCurrency = new Map<string, { cents: number; count: number }>();
+  for (const t of data.transactions) {
+    if (!t.subscriptionId || t.kind !== 'purchase' || !t.tsAuth.startsWith(`${year}-`)) continue;
+    const entry = subPaidByCurrency.get(t.currency) ?? { cents: 0, count: 0 };
+    entry.cents += t.amountCents;
+    entry.count += 1;
+    subPaidByCurrency.set(t.currency, entry);
+  }
+  const cnySubPaidCents = subPaidByCurrency.get('CNY')?.cents ?? 0;
+  const otherCurrencyPaymentCount = [...subPaidByCurrency.entries()]
+    .filter(([currency]) => currency !== 'CNY')
+    .reduce((sum, [, v]) => sum + v.count, 0);
+  const currencyLegend = [...subPaidByCurrency.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([currency, v]) =>
+      legend(`订阅扣款（${currency}）`, `${(v.cents / 100).toFixed(2)} ${currency}（原币独立计算）`, currency === 'CNY' ? 'solid' : 'hollow'),
+    );
 
   const reviewTagged = data.transactions.filter((t) => t.reviewVerdict !== undefined);
   const verdictCounts = { 真浪费: 0, 买了安心: 0, 交了学费: 0, 说不清: 0 } as Record<string, number>;
@@ -324,6 +341,12 @@ export function generateStoryCards(data: YearbookData): StoryCard[] {
 
   const dossier = buildDayDossier(data);
   const roleProfile = computeRoleProfile(data, agent, git);
+  const retentionReady = git.retention.measuredCommitCount >= minDenom && git.retention.cleanAddedWithMeasure > 0;
+  const gatedRetainedRatio = retentionReady ? git.retention.approxRetainedRatio : null;
+  const gatedTestDocShare = retentionReady ? git.loc.testDocShare : null;
+
+  const codingStats = agent.byTaskLayer.coding;
+  const card05Ready = codingStats.verifiableCount >= minDenom && agent.prompts.humanTurns > 0;
 
   const drafts: CardDraft[] = [
     {
@@ -398,7 +421,10 @@ export function generateStoryCards(data: YearbookData): StoryCard[] {
         totalPaidMonths,
         totalActiveMonths,
         monthGap: totalPaidMonths - totalActiveMonths,
-        paidCents: totalSubPaidCents,
+        paidCents: cnySubPaidCents,
+        paidCentsCny: cnySubPaidCents,
+        otherCurrencyPaymentCount,
+        subscriptionCurrenciesCount: subPaidByCurrency.size,
         apiEquivalentEstimateCents: agent.cost.apiEquivalentEstimateCents,
         priceChangeCount: subStats.reduce((s, x) => s + x.changeCount, 0),
       },
@@ -408,12 +434,15 @@ export function generateStoryCards(data: YearbookData): StoryCard[] {
       headline: totalPaidMonths > 0 ? `付费 ${totalPaidMonths} 个月 · 有活跃记录 ${totalActiveMonths} 个月` : '未记录订阅扣款，待补录',
       visualNote: '买了几个月 / 开了几个月对照票；停扣一端画虚线。',
       legend: subStats.length > 0
-        ? subStats.map((x) => legend(x.sub.name, `付费 ${x.paidMonths} 月 / 活跃 ${x.activeMonths} 月`, x.paidMonths > x.activeMonths ? 'hatch' : 'solid'))
+        ? [
+            ...subStats.map((x) => legend(x.sub.name, `付费 ${x.paidMonths} 月 / 活跃 ${x.activeMonths} 月`, x.paidMonths > x.activeMonths ? 'hatch' : 'solid')),
+            ...currencyLegend,
+          ]
         : [legend('订阅', '待补录', 'hatch')],
       formula: 'paidMonths=年内带 subscriptionId 的 purchase 去重 YYYY-MM 数；activeMonths=订阅档案中落在年内的活跃月份集合大小；两者分别计数，不相加。',
       denominatorNote: '会员实付来自账单分单位金额；Agent API 等价估算单独列示，绝不并入会员实付。',
       coverageSources: ['bill', 'agent'],
-      exclusions: [`会员实付合计 ${formatCny(totalSubPaidCents)}；API 等价估算 ${formatCny(agent.cost.apiEquivalentEstimateCents)} 分列`, '无扣款月份不自动推断已退订'],
+      exclusions: [`CNY 会员实付 ${formatCny(cnySubPaidCents)}，其他币种记录 ${otherCurrencyPaymentCount} 笔按原币单列、绝不直接相加折算`, `API 等价估算 ${formatCny(agent.cost.apiEquivalentEstimateCents)} 与会员实付分列`, '无扣款月份不自动推断已退订'],
       boundaries: ['扣款停止不等于退订成功（可能换卡或改渠道）', '公开版默认只给比例或档位，不公开全部商户名'],
     },
     {
@@ -449,7 +478,7 @@ export function generateStoryCards(data: YearbookData): StoryCard[] {
       boundaries: ['低使用率不等于浪费', '四选判词只有本人可以填写或修改'],
     },
     {
-      status: agent.tasks.verifiableCount >= minDenom ? 'ready' : agent.toolOutcomes.knownOutcomeDenominator > 0 ? 'degraded_cases' : 'awaiting_input',
+      status: card05Ready ? 'ready' : agent.toolOutcomes.knownOutcomeDenominator > 0 || agent.tasks.caseStudies.length > 0 ? 'degraded_cases' : 'awaiting_input',
       primaryTag: '原始记录',
       metrics: {
         burstP50: agent.toolBursts.p50,
@@ -458,11 +487,18 @@ export function generateStoryCards(data: YearbookData): StoryCard[] {
         allowCount: agent.permissions.allow,
         denyCount: agent.permissions.deny,
         allowShare: agent.permissions.allowShare,
-        passAt1: agent.tasks.passAt1,
+        passAt1: codingStats.passAt1,
+        codingPassAt1: codingStats.passAt1,
+        explorationPassAt1: agent.byTaskLayer.exploration.passAt1,
+        codingVerifiableTasks: codingStats.verifiableCount,
+        explorationVerifiableTasks: agent.byTaskLayer.exploration.verifiableCount,
+        unknownLayerVerifiableTasks: agent.byTaskLayer.unknown.verifiableCount,
         compactCount: agent.compact.count,
       },
       denominators: {
         verifiableTasks: agent.tasks.verifiableCount,
+        codingVerifiableTasks: codingStats.verifiableCount,
+        explorationVerifiableTasks: agent.byTaskLayer.exploration.verifiableCount,
         bursts: agent.toolBursts.bursts.length,
         permissionDecisions: agent.permissions.decisionDenominator,
         humanPrompts: agent.prompts.humanTurns,
@@ -470,23 +506,25 @@ export function generateStoryCards(data: YearbookData): StoryCard[] {
       evidenceIds: agent.evidenceIds,
       caseStudyIds: agent.tasks.caseStudies.map((c) => c.taskId),
       headline:
-        agent.tasks.verifiableCount >= minDenom
-          ? `连续工具调用 P50=${agent.toolBursts.p50 ?? '—'} / P90=${agent.toolBursts.p90 ?? '—'}；明确 allow ${agent.permissions.allow} 次、deny ${agent.permissions.deny} 次`
-          : agent.toolOutcomes.knownOutcomeDenominator > 0
+        card05Ready
+          ? `编码任务 P50=${agent.toolBursts.p50 ?? '—'} / P90=${agent.toolBursts.p90 ?? '—'}；编码/探索可验证任务 ${codingStats.verifiableCount}/${agent.byTaskLayer.exploration.verifiableCount}`
+          : agent.toolOutcomes.knownOutcomeDenominator > 0 || agent.tasks.caseStudies.length > 0
             ? `样本不足，只展示 ${agent.tasks.caseStudies.length} 个真实案例`
             : '尚无可验证任务记录，待补录',
       visualNote: '月度动作阶梯图；编码任务与探索问答分层线稿。',
       legend: [
         legend('连续调用 P50 / P90', `${agent.toolBursts.p50 ?? '—'} / ${agent.toolBursts.p90 ?? '—'}`),
+        legend('编码 vs 探索可验证任务', `${codingStats.verifiableCount} / ${agent.byTaskLayer.exploration.verifiableCount}`),
+        legend('编码层 Pass@1（门控后）', formatPct(codingStats.passAt1), 'hollow'),
         legend('明确批准 / 拒绝', `${agent.permissions.allow} / ${agent.permissions.deny}`, 'hollow'),
         legend('compact 次数', `${agent.compact.count} 次`, 'hatch'),
       ],
-      formula: '连续工具调用轮次=两次人类轮次之间的 tool_call 个数，P50/P90 线性插值后取整；allowShare=allow/(allow+deny)；compact 频率另按人类轮次归一。',
-      denominatorNote: `可验证任务分母 ${agent.tasks.verifiableCount}（低于 ${minDenom} 时降级为真实案例）；权限 decision 分母 ${agent.permissions.decisionDenominator}。`,
+      formula: '先按 taskLayer（coding/exploration/unknown，取任务内最早显式层级，缺失归 unknown）对任务分组，再在各层内筛含 verification 的可验证任务；Pass@1 以编码层首次 verification 通过数/编码层可验证任务数计算，探索层单独计算不混入；连续工具调用 P50/P90 取人类轮次间调用数线性插值取整；allowShare=allow/(allow+deny)。',
+      denominatorNote: `编码层可验证任务分母 ${codingStats.verifiableCount}（低于 ${minDenom} 降级）；探索层可验证分母 ${agent.byTaskLayer.exploration.verifiableCount}；权限 decision 分母 ${agent.permissions.decisionDenominator}。`,
       coverageSources: ['agent'],
-      exclusions: [`忽略 ${agent.permissions.modeSnapshotsIgnored} 个 permissionMode 快照作为批准证据`, '剔除 tool_result、system_reminder 与 sidechain 人类轮次', '墙钟区间并集不与机器活跃区间混称'],
-      boundaries: ['权限模式只是模式快照，不等于批准结果', '任务分母不足时不展示 Pass@1 或自主人设标签'],
-      metricDenominatorForDegrade: agent.tasks.verifiableCount,
+      exclusions: [`忽略 ${agent.permissions.modeSnapshotsIgnored} 个 permissionMode 快照作为批准证据`, '剔除 tool_result、system_reminder 与 sidechain 人类轮次', '未标 taskLayer 的任务归入 unknown，不自动并入编码层'],
+      boundaries: ['权限模式只是模式快照，不等于批准结果', '编码或探索任务分母不足时不展示该层 Pass@1 或人设标签'],
+      metricDenominatorForDegrade: codingStats.verifiableCount,
     },
     {
       status: agent.tasks.failedVerifiableCount >= minDenom ? 'ready' : agent.toolOutcomes.failure > 0 || agent.tasks.caseStudies.length > 0 ? 'degraded_cases' : 'awaiting_input',
@@ -526,11 +564,11 @@ export function generateStoryCards(data: YearbookData): StoryCard[] {
       metricDenominatorForDegrade: agent.tasks.failedVerifiableCount,
     },
     {
-      status: git.retention.agentRelatedCommitCount >= minDenom && git.retention.cleanAddedWithMeasure > 0 ? 'ready' : git.nonBotCommitCount > 0 ? 'degraded_cases' : 'awaiting_input',
+      status: retentionReady ? 'ready' : git.nonBotCommitCount > 0 ? 'degraded_cases' : 'awaiting_input',
       primaryTag: '原始记录',
       metrics: {
-        approxRetainedRatio: git.retention.agentRelatedCommitCount >= minDenom ? git.retention.approxRetainedRatio : null,
-        testDocShare: git.loc.testDocShare,
+        approxRetainedRatio: gatedRetainedRatio,
+        testDocShare: gatedTestDocShare,
         cleanAddedLines: git.loc.cleanAddedLines,
         cleanDiffLines: git.loc.cleanDiffLines,
         measuredCommitCount: git.retention.measuredCommitCount,
@@ -542,21 +580,21 @@ export function generateStoryCards(data: YearbookData): StoryCard[] {
         cleanDiffLines: git.loc.cleanDiffLines,
       },
       evidenceIds: git.evidenceIds,
-      caseStudyIds: data.gitCommits.filter((c) => c.retainedCleanLines !== undefined).slice(0, 3).map((c) => c.sha),
+      caseStudyIds: data.gitCommits.filter((c) => c.retainedCleanLines !== undefined && c.parents.length < 2).slice(0, 3).map((c) => c.sha),
       headline:
-        git.retention.agentRelatedCommitCount >= minDenom && git.retention.cleanAddedWithMeasure > 0
-          ? `近似留存 ${formatPct(git.retention.approxRetainedRatio)} · 测试与文档 clean diff 占比 ${formatPct(git.loc.testDocShare)}`
+        retentionReady
+          ? `近似留存 ${formatPct(gatedRetainedRatio)} · 测试与文档 clean diff 占比 ${formatPct(gatedTestDocShare)}`
           : git.nonBotCommitCount > 0
-            ? '近似留存样本覆盖不足，只展示已测量案例与 clean diff'
+            ? `样本不足，只展示 ${git.retention.measuredCommitCount} 个已测量真实案例（比例不硬算）`
             : '尚无代码留存测量，待补录',
       visualNote: '“写过”与“留下”双层年轮：外层虚线标注近似，内层实线为 clean diff。',
       legend: [
-        legend('近似留存比例', formatPct(git.retention.approxRetainedRatio), 'hollow'),
-        legend('测试与文档 clean diff', formatPct(git.loc.testDocShare), 'solid'),
-        legend('clean added 行数', `${git.loc.cleanAddedLines} 行`, 'hatch'),
+        legend('近似留存比例（门控后）', formatPct(gatedRetainedRatio), 'hollow'),
+        legend('测试与文档 clean diff（门控后）', formatPct(gatedTestDocShare), 'solid'),
+        legend('已测量/相关提交', `${git.retention.measuredCommitCount}/${git.retention.agentRelatedCommitCount} 个`, 'hatch'),
       ],
       formula: '近似留存=已测量提交 retainedCleanLines 之和 / 同批提交 cleanAddedLines；testDocShare=测试与文档 clean diff 行数 / 全部 clean diff 行数。',
-      denominatorNote: `Agent 相关提交 ${git.retention.agentRelatedCommitCount} 个，其中带后续留存测量 ${git.retention.measuredCommitCount} 个；clean diff 分母 ${git.loc.cleanDiffLines} 行。`,
+      denominatorNote: `门控分母 measuredCommitCount=${git.retention.measuredCommitCount}（需 ≥${minDenom} 才显示留存及 clean diff 比例）；merge 与未测量提交不进留存分母；clean diff 参考行数 ${git.loc.cleanDiffLines} 行。`,
       coverageSources: ['git'],
       exclusions: [`merge 提交 ${git.loc.mergeCommitsExcluded} 个不计 LOC`, `lockfile/generated/vendor/minified/纯格式化文件共 ${git.loc.excludedFilesCount} 个不计 clean diff`, `${git.botCommitIds.length} 个 Bot 提交已剔除`],
       boundaries: ['无 checkpoint 快照时只能标近似，未测量部分不补算', 'LOC 不用于衡量个人价值'],
@@ -588,7 +626,7 @@ export function generateStoryCards(data: YearbookData): StoryCard[] {
       boundaries: ['不做项目羞耻榜；not_planned 是合理关闭', '私库名默认只进私享版'],
     },
     {
-      status: git.nonBotCommitCount > 0 ? 'ready' : 'awaiting_input',
+      status: git.nonBotCommitCount === 0 ? 'awaiting_input' : git.pullRequests.dataAvailable ? 'ready' : 'degraded_cases',
       primaryTag: '原始记录',
       metrics: {
         humanShare: git.shares.human,
@@ -598,6 +636,14 @@ export function generateStoryCards(data: YearbookData): StoryCard[] {
         agentCommits: git.byBucket.agent,
         unknownCommits: git.byBucket.unknown,
         ciBotCommitsExcluded: git.byBucket.ci_bot,
+        prDataStatus: git.pullRequests.dataAvailable ? '已接入 PR 数据' : '未接入 PR 数据',
+        prHumanShare: git.pullRequests.dataAvailable ? git.pullRequests.shares.human : null,
+        prAgentShare: git.pullRequests.dataAvailable ? git.pullRequests.shares.agent : null,
+        prUnknownShare: git.pullRequests.dataAvailable ? git.pullRequests.shares.unknown : null,
+        prHumanCount: git.pullRequests.dataAvailable ? git.pullRequests.byBucket.human : null,
+        prAgentCount: git.pullRequests.dataAvailable ? git.pullRequests.byBucket.agent : null,
+        prUnknownCount: git.pullRequests.dataAvailable ? git.pullRequests.byBucket.unknown : null,
+        prCiBotExcluded: git.pullRequests.dataAvailable ? git.pullRequests.byBucket.ci_bot : null,
         subtractionDays: git.subtractionDays.count,
         longestBlankDays: git.longestBlankDays.days,
         trailerOnlyCount: git.localCoauth.trailerOnly,
@@ -605,22 +651,31 @@ export function generateStoryCards(data: YearbookData): StoryCard[] {
       denominators: {
         nonBotCommits: git.attributionDenominator,
         retainedIncludingBots: git.dedup.retainedUniqueCommits,
+        nonBotPullRequests: git.pullRequests.dataAvailable ? git.pullRequests.attributionDenominator : 0,
+        prYearExcluded: git.pullRequests.yearExcluded,
       },
       evidenceIds: git.evidenceIds,
       caseStudyIds: [],
-      headline: git.nonBotCommitCount > 0 ? `非 Bot 提交中：人 ${formatPct(git.shares.human)} · Agent ${formatPct(git.shares.agent)} · 未知 ${formatPct(git.shares.unknown)}` : '尚未接入非 Bot 提交，待补录',
-      visualNote: '四色硬线图例 + 斜线留白带；未知用空心虚线，不用纯绿格。',
+      headline: git.nonBotCommitCount === 0
+        ? '尚未接入非 Bot 提交，待补录'
+        : git.pullRequests.dataAvailable
+          ? `提交：人 ${formatPct(git.shares.human)} / Agent ${formatPct(git.shares.agent)} / 未知 ${formatPct(git.shares.unknown)}；PR：人 ${formatPct(git.pullRequests.shares.human)} / Agent ${formatPct(git.pullRequests.shares.agent)} / 未知 ${formatPct(git.pullRequests.shares.unknown)}`
+          : `提交：人 ${formatPct(git.shares.human)} / Agent ${formatPct(git.shares.agent)} / 未知 ${formatPct(git.shares.unknown)} · PR 数据未接入（PR 四桶待补录）`,
+      visualNote: '四色硬线图例 + 斜线留白带；未知用空心虚线，PR 未接入画斜线缺口。',
       legend: [
-        legend('人（含尾标协作）', `${git.byBucket.human} 个 · ${formatPct(git.shares.human)}`, 'solid'),
-        legend('Agent 作者', `${git.byBucket.agent} 个 · ${formatPct(git.shares.agent)}`, 'hollow'),
-        legend('未知归因', `${git.byBucket.unknown} 个 · ${formatPct(git.shares.unknown)}`, 'hatch'),
-        legend('CI bot（单独剔除）', `${git.byBucket.ci_bot} 个（不进上述分母）`, 'hatch'),
+        legend('提交 · 人', `${git.byBucket.human} 个 · ${formatPct(git.shares.human)}`, 'solid'),
+        legend('提交 · Agent', `${git.byBucket.agent} 个 · ${formatPct(git.shares.agent)}`, 'hollow'),
+        legend('提交 · 未知', `${git.byBucket.unknown} 个 · ${formatPct(git.shares.unknown)}`, 'hatch'),
+        legend('提交 · CI bot', `${git.byBucket.ci_bot} 个（不进上述分母）`, 'hatch'),
+        legend('PR 归因（年度四桶）', git.pullRequests.dataAvailable
+          ? `人 ${formatPct(git.pullRequests.shares.human)} / Agent ${formatPct(git.pullRequests.shares.agent)} / 未知 ${formatPct(git.pullRequests.shares.unknown)}（CI bot ${git.pullRequests.byBucket.ci_bot} 已剔除）`
+          : '未接入 PR 数据，比例暂不计算', 'hatch'),
       ],
-      formula: 'shares=各桶提交数/非 Bot 去重提交数；CI bot 单独列示并从个人/Agent/未知分母剔除；SHA 与 patch-id 去重，fork 非合并提交排除。',
-      denominatorNote: `归因分母=非 Bot 去重提交 ${git.attributionDenominator} 个；尾标仅尾标未交叉验证 ${git.localCoauth.trailerOnly} 个，不据此发布 AI 代码行占比。`,
+      formula: '提交 shares=各桶提交数/非 Bot 去重提交数；PR 先按 createdTs 在声明时区的年度过滤并按 PR id 去重，再按 authorLogin 映射 human/agent/ci_bot/unknown，PR shares=各非 bot 桶/非 Bot PR 分母；CI bot 均单独列示并从分母剔除。未接入 PR 时 PR 比例保持 null 并降级。',
+      denominatorNote: `提交归因分母 ${git.attributionDenominator}；PR 分母 ${git.pullRequests.dataAvailable ? git.pullRequests.attributionDenominator : '未接入（不可用）'}（跨年度 PR 排除 ${git.pullRequests.yearExcluded} 条）；尾标未交叉验证 ${git.localCoauth.trailerOnly} 个。`,
       coverageSources: ['git', 'github_api'],
-      exclusions: [`CI bot ${git.byBucket.ci_bot} 个单独剔除`, `SHA 重复 ${git.dedup.shaDuplicatesRemoved}、patch 重复 ${git.dedup.patchDuplicatesRemoved}、fork 非合并 ${git.dedup.forkNonMergeExcluded} 已排除`, '不展示私库名、分支或协作者轨迹'],
-      boundaries: ['无逐行可靠链路时不发布“AI 代码行占比”', `${git.longestBlankDays.note}；减法日 ${git.subtractionDays.count} 天`],
+      exclusions: [`CI bot 提交 ${git.byBucket.ci_bot} 个单独剔除`, `SHA 重复 ${git.dedup.shaDuplicatesRemoved}、patch 重复 ${git.dedup.patchDuplicatesRemoved}、fork 非合并 ${git.dedup.forkNonMergeExcluded} 已排除`, 'PR 无尾标链路，authorLogin 未映射者保留 unknown，不写成纯人类', '不展示私库名、分支或协作者轨迹'],
+      boundaries: ['无逐行可靠链路时不发布“AI 代码行占比”', `${git.longestBlankDays.note}；减法日 ${git.subtractionDays.count} 天`, '缺 PR 数据时只展示提交侧比例并明确标 PR 缺口'],
     },
     {
       status: activeLinks.length > 0 ? 'ready' : 'awaiting_input',
@@ -805,7 +860,7 @@ function pickRitualAnchor(transactions: readonly Transaction[], year: number): {
   return ranked[0] ?? { items: [], merchantCount: 0 };
 }
 
-function findMigrationMonth(items: readonly Transaction[]): string | null {
+function findMigrationMonth(items: readonly Transaction[], year: number): string | null {
   const byMonth = new Map<number, number[]>();
   for (const t of items) {
     const parts = getZonedDateParts(t.tsAuth, t.localTz);
@@ -825,7 +880,7 @@ function findMigrationMonth(items: readonly Transaction[]): string | null {
       bestMonth = m;
     }
   }
-  return bestMonth ? `${String(bestMonth).padStart(2, '0')}` : null;
+  return bestMonth ? `${year}-${String(bestMonth).padStart(2, '0')}` : null;
 }
 
 function buildDayDossier(data: YearbookData): { selectedDays: string[]; sensitiveDaysExcluded: number } {

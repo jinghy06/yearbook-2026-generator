@@ -85,6 +85,47 @@ describe('git attribution, bot exclusion and clean LOC', () => {
     expect(result.loc.excludedFilesCount).toBe(5);
   });
 
+  it('filters PRs by year and computes human/agent/unknown buckets with CI bots separate', () => {
+    const pr = (id: string, login: string, year: number, state: 'merged' | 'open' = 'merged') => ({
+      id, repoId: 'r1', authorLogin: login, createdTs: `${year}-02-01T10:00:00+08:00`,
+      state, kind: 'review' as const, evidenceIds: [`ev-${id}`],
+    });
+    const result = computeGitMetrics([], {
+      year: 2026, timeZone: 'Asia/Shanghai', settings,
+      pullRequests: [
+        pr('pr-human', 'me', 2026),
+        pr('pr-agent', 'cloud-agent', 2026, 'open'),
+        pr('pr-bot', 'dependabot[bot]', 2026),
+        pr('pr-unknown', 'stranger-login', 2026, 'open'),
+        pr('pr-old', 'me', 2025),
+      ],
+    });
+    expect(result.pullRequests.dataAvailable).toBe(true);
+    expect(result.pullRequests.inYearCount).toBe(4);
+    expect(result.pullRequests.yearExcluded).toBe(1);
+    expect(result.pullRequests.byBucket).toEqual({ human: 1, agent: 1, ci_bot: 1, unknown: 1 });
+    expect(result.pullRequests.attributionDenominator).toBe(3);
+    expect(result.pullRequests.shares).toEqual({ human: 1 / 3, agent: 1 / 3, unknown: 1 / 3 });
+    expect(result.pullRequests.merged).toBe(1);
+    expect(result.evidenceIds).toEqual(expect.arrayContaining(['ev-pr-human', 'ev-pr-unknown']));
+    expect(result.evidenceIds).not.toContain('ev-pr-bot');
+    expect(result.evidenceIds).not.toContain('ev-pr-old');
+
+    const noPr = computeGitMetrics([], { year: 2026, settings, pullRequests: [], prSourceConnected: false });
+    expect(noPr.pullRequests.dataAvailable).toBe(false);
+  });
+
+  it('excludes merge commits from cleanAddedWithMeasure retention numerator and denominator', () => {
+    const result = computeGitMetrics([
+      commit('merge-agent', { authorLogin: 'cloud-agent', parents: ['a', 'b'], files: [{ path: 'src/m.ts', added: 100, deleted: 0 }], retainedCleanLines: 100 }),
+      commit('normal-agent', { authorLogin: 'cloud-agent', parents: ['p'], files: [{ path: 'src/a.ts', added: 100, deleted: 0 }], retainedCleanLines: 50 }),
+    ], { year: 2026, settings });
+    expect(result.retention.cleanAddedWithMeasure).toBe(100);
+    expect(result.retention.retainedCleanLines).toBe(50);
+    expect(result.retention.approxRetainedRatio).toBeCloseTo(0.5, 6);
+    expect(result.retention.measuredCommitCount).toBe(1);
+  });
+
   it('reports approximate retention only with evidence and computes subtraction days and non-bot monthly coverage', () => {
     const result = computeGitMetrics([
       commit('c1', { authorLogin: 'cloud-agent', authorTs: '2026-01-10T10:00:00+08:00', files: [{ path: 'src/a.ts', added: 100, deleted: 0 }], retainedCleanLines: 60 }),

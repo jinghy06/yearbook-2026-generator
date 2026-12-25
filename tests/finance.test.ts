@@ -23,8 +23,8 @@ describe('finance metrics (integer cents, explicit semantics)', () => {
     const result = computeFinanceMetrics([
       tx('p1', 'purchase', 10000, { category: '餐饮' }),
       tx('fee1', 'fee', 1500, { category: '手续费' }),
-      tx('tr1', 'transfer', 500000, { transferPairId: 'pair-1' }),
-      tx('tr2', 'transfer', 500000, { transferPairId: 'pair-1' }),
+      tx('tr1', 'transfer', 500000, { transferPairId: 'pair-1', accountId: 'bank-a', counterAccountId: 'bank-b' }),
+      tx('tr2', 'transfer', 500000, { transferPairId: 'pair-1', accountId: 'bank-b', counterAccountId: 'bank-a' }),
       tx('repay', 'credit_card_repayment', 200000),
       tx('invest', 'investment', 800000),
       tx('dep', 'deposit', 100000),
@@ -91,6 +91,37 @@ describe('finance metrics (integer cents, explicit semantics)', () => {
       tx('ne-first', 'purchase', 5800, { essential: false, merchant: 'live-house', category: '演出', tsAuth: '2026-01-05T20:00:00+08:00' }),
     ], { year: 2026 }).nonEssential.first;
     expect(firstNonEssential?.id).toBe('ne-first');
+  });
+
+  it('pairs only exact two-leg equal-currency equal-amount cross-account mutual transfers', () => {
+    const leg = (id: string, pairId: string, amountCents: number, accountId: string, counterAccountId: string, currency = 'CNY') =>
+      tx(id, 'transfer', amountCents, { transferPairId: pairId, accountId, counterAccountId, currency });
+
+    const valid = computeFinanceMetrics([
+      leg('v1', 'ok-pair', 10000, 'A', 'B'),
+      leg('v2', 'ok-pair', 10000, 'B', 'A'),
+    ], { year: 2026 });
+    expect(valid.transfers.pairedGroupIds).toEqual(['ok-pair']);
+    expect(valid.transfers.unpairedIds).toEqual([]);
+
+    const badGroups = [
+      ...[leg('u1', 'unequal', 10000, 'A', 'B'), leg('u2', 'unequal', 20000, 'B', 'A')],
+      ...[leg('s1', 'same-acct', 5000, 'A', 'A'), leg('s2', 'same-acct', 5000, 'A', 'A')],
+      ...[leg('n1', 'no-mutual', 5000, 'A', 'B'), leg('n2', 'no-mutual', 5000, 'B', 'C')],
+      ...[leg('c1', 'diff-currency', 5000, 'A', 'B', 'CNY'), leg('c2', 'diff-currency', 5000, 'B', 'A', 'USD')],
+      ...[leg('t1', 'three-legs', 5000, 'A', 'B'), leg('t2', 'three-legs', 5000, 'B', 'A'), leg('t3', 'three-legs', 5000, 'B', 'A')],
+      ...[leg('d1', 'dup-a', 7000, 'A', 'B'), leg('d1', 'dup-b', 7000, 'A', 'B'), leg('d3', 'dup-b', 7000, 'B', 'A')],
+    ];
+    const result = computeFinanceMetrics(badGroups, { year: 2026 });
+    expect(result.transfers.pairedGroupIds).toEqual([]);
+    for (const id of ['u1','u2','s1','s2','n1','n2','t1','t2','t3']) {
+      expect(result.transfers.unpairedIds).toContain(id);
+    }
+    expect(result.pendingReview.unpairedTransferIds).toEqual(expect.arrayContaining(['u1', 'u2']));
+    expect(result.transfers.pairIssues.length).toBeGreaterThanOrEqual(5);
+    for (const issue of result.transfers.pairIssues) {
+      expect(issue.reasons.length).toBeGreaterThan(0);
+    }
   });
 
   it('flags unpaired one-leg transfers for manual review and never treats currency mismatch as CNY', () => {

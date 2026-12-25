@@ -91,6 +91,25 @@ describe('agent metrics and denominators', () => {
     expect(result.compact.count).toBe(1);
   });
 
+  it('stratifies verifiable tasks and Pass@1 by taskLayer', () => {
+    const events: AgentEvent[] = [];
+    for (let i = 0; i < 12; i += 1) {
+      const layer = i < 10 ? 'coding' : 'exploration';
+      events.push(
+        ev(`p-${i}`, 'prompt', `2026-06-01T10:${String(i).padStart(2, '0')}:00+08:00`, { taskId: `t-${i}`, taskLayer: layer, inputKind: 'human' }),
+        ev(`c-${i}`, 'tool_call', `2026-06-01T10:${String(i).padStart(2, '0')}:30+08:00`, { taskId: `t-${i}`, outcome: i === 0 ? 'failure' : 'success' }),
+        ev(`v-${i}`, 'verification', `2026-06-01T10:${String(i).padStart(2, '0')}:45+08:00`, { taskId: `t-${i}`, verificationPassed: i !== 0 && i !== 1 }),
+      );
+    }
+    const result = computeAgentMetrics(events);
+    expect(result.byTaskLayer.coding.verifiableCount).toBe(10);
+    expect(result.byTaskLayer.exploration.verifiableCount).toBe(2);
+    expect(result.byTaskLayer.coding.sampleSufficient).toBe(true);
+    expect(result.byTaskLayer.coding.passAt1).not.toBeNull();
+    expect(result.byTaskLayer.exploration.passAt1).toBeNull();
+    expect(result.byTaskLayer.unknown.verifiableCount).toBe(0);
+  });
+
   it('keeps failure, loop, verification and rescue denominators explicit and suppresses Pass@1 under 10 tasks', () => {
     const events: AgentEvent[] = [
       ev('c1', 'tool_call', '2026-05-01T10:00:00+08:00', { taskId: 'task-1', toolName: 'Bash', argsFingerprint: 'npm test', outcome: 'failure' }),

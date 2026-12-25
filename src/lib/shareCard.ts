@@ -93,6 +93,7 @@ export function drawShareCard(canvas: HTMLCanvasElement, card: StoryCard, option
 
   canvas.width = SHARE_CARD_WIDTH;
   canvas.height = SHARE_CARD_HEIGHT;
+  ctx.textBaseline = 'top';
 
   ctx.fillStyle = '#F4F0E6';
   ctx.fillRect(0, 0, SHARE_CARD_WIDTH, SHARE_CARD_HEIGHT);
