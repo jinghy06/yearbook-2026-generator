@@ -1,0 +1,1 @@
+id,kind,sessionId,ts,endTs,localTz,sourceTool,taskId,taskLayer,promptText,inputKind,isSidechain,toolName,callId,argsFingerprint,outcome,durationMs,permissionMode,decision,verificationPassed,messageId,requestId,inputTokens,outputTokens,cacheReadInputTokens,cacheCreationInputTokens,apiEquivalentCents,paidCents,evidenceIds
