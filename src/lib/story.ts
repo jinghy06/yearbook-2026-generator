@@ -588,13 +588,11 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
 
     objects: (() => {
       const userPicked = num(c4, 'userPickedCount') ?? 0;
-      const itemCount = num(c4, 'durableItemCount') ?? data.durableItems.length;
       const reviewItems = data.transactions
-        .filter((t) => t.kind === 'purchase' && t.reviewVerdict && !isSensitiveContext(t.merchant, t.category))
+        .filter((t) => Boolean(t.reviewVerdict) && !isSensitiveContext(t.merchant, t.category))
         .sort((a, b) => Date.parse(b.tsAuth) - Date.parse(a.tsAuth));
-      const items = data.durableItems.filter((i) => i.events.length > 0);
-      const featured = items[0];
-      if (userPicked === 0 && itemCount === 0 && !featured) {
+      const featured = data.durableItems.find((i) => i.events.length > 0);
+      if (!featured && userPicked === 0) {
         return {
           headline: '物品这一页先留白。',
           lines: ['还没记下修补、转送或回头看的物件。'],
@@ -605,40 +603,87 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
       const latestReview = reviewItems[0];
       let reviewLine = '';
       if (latestReview?.reviewVerdict) {
-        const merchant = cleanName(latestReview.merchant || latestReview.category);
+        const label = cleanName(latestReview.merchant || latestReview.category || '这笔记录');
         if (audience === 'self') {
-          reviewLine = `${merchant}那一件，你写过“${latestReview.reviewVerdict}”。`;
+          reviewLine = `${label}，你写过“${latestReview.reviewVerdict}”。`;
         } else if (audience === 'trusted') {
-          reviewLine = `回头看那些东西，你留过“${latestReview.reviewVerdict}”这样的话。`;
+          reviewLine = `回头看那些记录，你留过“${latestReview.reviewVerdict}”这样的话。`;
         }
       }
 
       if (featured) {
-        const repairs = featured.events.filter((e) => e.kind === 'repair').length;
-        const transfers = featured.events.filter((e) => e.kind === 'transfer').length;
+        const events = [...featured.events].sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+        const lastEvent = events[events.length - 1];
+        const repairs = events.filter((e) => e.kind === 'repair');
         const name = cleanName(featured.name);
-        const headline =
-          audience === 'public'
-            ? repairs > 0 ? '有旧东西修过，留了下来。' : '几件旧物，记下了买进或送出的去向。'
-            : repairs > 0
-              ? `${name}，修过${countWord(repairs)}次。`
-              : transfers > 0
-                ? `${name}，后来转给了别人。`
-                : `${name}，买回来后一直留着。`;
-        const repairEvent = [...featured.events].reverse().find((e) => e.kind === 'repair');
-        const detailLine = repairEvent?.note && audience === 'self'
-          ? `最近一次修它，记的是“${repairEvent.note}”。`
-          : '';
+        const dateLabelOf = (iso: string) => {
+          const d = getZonedDateParts(iso, data.timeZone);
+          return audience === 'self' ? `${d.month}月${d.day}日` : `${d.month}月`;
+        };
+        const base = { status: c4?.status ?? ('ready' as StoryCardStatus), evidenceIds: c4?.evidenceIds ?? [] };
+
+        if (lastEvent.kind === 'refund') {
+          const refundLine = audience === 'self'
+            ? lastEvent.note
+              ? `${dateLabelOf(lastEvent.date)}的退货记录里写着：“${lastEvent.note}”。`
+              : `退货记在${dateLabelOf(lastEvent.date)}。`
+            : '';
+          return {
+            headline: audience === 'public' ? '有旧东西后来退掉了。' : `${name}，后来退掉了。`,
+            lines: reviewLine ? [reviewLine] : refundLine ? [refundLine] : [],
+            ...base,
+          };
+        }
+
+        if (lastEvent.kind === 'transfer') {
+          const transferLine = audience === 'self'
+            ? lastEvent.note
+              ? `${dateLabelOf(lastEvent.date)}的记录里写着：“${lastEvent.note}”。`
+              : `转手记在${dateLabelOf(lastEvent.date)}。`
+            : '';
+          return {
+            headline: audience === 'public' ? '有旧东西后来转给了别人。' : `${name}，后来转手了。`,
+            lines: reviewLine ? [reviewLine] : transferLine ? [transferLine] : [],
+            ...base,
+          };
+        }
+
+        if (events.some((e) => e.kind === 'refund' || e.kind === 'transfer')) {
+          const kindLabels = { buy: '买入', repair: '修补', refund: '退货', transfer: '转手' } as const;
+          const kinds = unique(events.map((e) => e.kind)) as Array<keyof typeof kindLabels>;
+          const recorded = kinds.map((k) => kindLabels[k]).join('、');
+          return {
+            headline: cleanShortText(audience === 'public' ? `有旧物记下了${recorded}。` : `${name}，记下了${recorded}的记录。`, 64),
+            lines: reviewLine ? [reviewLine] : [],
+            ...base,
+          };
+        }
+
+        if (repairs.length > 0) {
+          const latestRepair = repairs[repairs.length - 1];
+          const repairLine = audience === 'self'
+            ? latestRepair.note
+              ? `${dateLabelOf(latestRepair.date)}那次修它，记的是“${latestRepair.note}”。`
+              : `${dateLabelOf(latestRepair.date)}修过一次。`
+            : '';
+          return {
+            headline: audience === 'public' ? '有旧东西送去修过。' : `${name}，修过${countWord(repairs.length)}次。`,
+            lines: reviewLine ? [reviewLine] : repairLine ? [repairLine] : [],
+            ...base,
+          };
+        }
+
         return {
-          headline: cleanShortText(headline, 64),
-          lines: reviewLine ? [reviewLine] : detailLine ? [detailLine] : [],
-          status: c4?.status ?? 'ready',
-          evidenceIds: c4?.evidenceIds ?? [],
+          headline: audience === 'public'
+            ? '有旧物记下了买入记录。'
+            : `${name}，${events.length > 1 ? '记下了几次买入。' : '买过一次。'}`,
+          lines: reviewLine ? [reviewLine] : [],
+          ...base,
         };
       }
 
       return {
-        headline: audience === 'public' ? '有几件东西，你回头看了一眼。' : `${reviewItems.length}件东西，你回头看了一眼。`,
+        headline: audience === 'public' ? '有几笔旧记录，你回头写了句评语。' : `${userPicked}笔记录，你回头写了句评语。`,
         lines: reviewLine ? [reviewLine] : [],
         status: c4?.status ?? 'ready',
         evidenceIds: c4?.evidenceIds ?? [],

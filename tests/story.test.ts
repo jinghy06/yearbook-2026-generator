@@ -377,6 +377,102 @@ describe('buildStoryScenes', () => {
     expect(publicRitual.headline).not.toContain('每天早上那杯');
   });
 
+  it('never says a bought-then-refunded item is still kept and states the refund plainly', () => {
+    const data = createEmptyYearbook(2026);
+    data.durableItems.push({
+      id: 'earbuds',
+      name: '耳机',
+      events: [
+        { kind: 'refund', date: '2026-04-09T12:00:00+08:00', evidenceIds: ['ev-earbuds-refund'] },
+        { kind: 'buy', date: '2026-04-01T12:00:00+08:00', evidenceIds: ['ev-earbuds-buy'] },
+      ],
+    });
+    const selfObjects = buildStoryScenes(data, 'self')[6];
+    const selfCopy = selfObjects.headline + selfObjects.lines.join('');
+    expect(selfCopy).toContain('耳机');
+    expect(selfCopy).toContain('退');
+    expect(selfCopy).not.toMatch(/一直留着|还留着|留了下来/);
+    expect(selfObjects.status).toBe('ready');
+
+    const publicObjects = buildStoryScenes(data, 'public')[6];
+    expect(publicObjects.headline + publicObjects.lines.join('')).not.toMatch(/一直留着|留了下来/);
+  });
+
+  it('does not claim a repaired-then-refunded item stayed with the owner in public copy', () => {
+    const data = createEmptyYearbook(2026);
+    data.durableItems.push({
+      id: 'camera-refund',
+      name: '相机',
+      events: [
+        { kind: 'buy', date: '2026-02-01T10:00:00+08:00', evidenceIds: [] },
+        { kind: 'repair', date: '2026-03-04T10:00:00+08:00', note: '换镜头盖', evidenceIds: [] },
+        { kind: 'refund', date: '2026-03-20T10:00:00+08:00', evidenceIds: [] },
+      ],
+    });
+    for (const audience of ['self', 'public'] as const) {
+      const scene = buildStoryScenes(data, audience)[6];
+      const copy = scene.headline + scene.lines.join('');
+      expect(copy, audience).toContain('退');
+      expect(copy, audience).not.toMatch(/留了下来|一直留着|买回来后一直留着/);
+    }
+    expect(JSON.stringify(buildStoryScenes(data, 'public')[6])).not.toContain('相机');
+  });
+
+  it('uses real event dates rather than array order for repair details and avoids unproven latest claims', () => {
+    const data = createEmptyYearbook(2026);
+    data.durableItems.push({
+      id: 'bike-out-of-order',
+      name: '自行车',
+      events: [
+        { kind: 'buy', date: '2025-12-20T10:00:00+08:00', evidenceIds: [] },
+        { kind: 'repair', date: '2026-01-08T10:00:00+08:00', note: '一月换刹车', evidenceIds: [] },
+        { kind: 'repair', date: '2026-08-19T10:00:00+08:00', note: '八月换外胎', evidenceIds: [] },
+        { kind: 'repair', date: '2026-03-11T10:00:00+08:00', note: '三月调链条', evidenceIds: [] },
+      ],
+    });
+    const scene = buildStoryScenes(data, 'self')[6];
+    const copy = scene.headline + scene.lines.join('');
+    expect(scene.headline).toContain('修过3次');
+    expect(scene.lines.join('')).toContain('八月换外胎');
+    expect(scene.lines.join('')).toContain('8月19日');
+    expect(copy).not.toContain('三月调链条');
+    expect(copy).not.toContain('最近一次');
+  });
+
+  it('keeps fee-only and refund-only review verdicts aligned with card userPickedCount and evidence', () => {
+    for (const [kind, merchant, category, verdict, evidenceId] of [
+      ['fee', '跨行手续费', '手续费', '交了学费', 'ev-fee-only'],
+      ['refund', '耳机退款', '退款流水', '说不清', 'ev-refund-only'],
+    ] as const) {
+      const data = createEmptyYearbook(2026);
+      data.transactions.push(makeTx(`review-${kind}`, '2026-06-11T15:00:00+08:00', {
+        kind, merchant, category, reviewVerdict: verdict, evidenceIds: [evidenceId],
+      }));
+      const card4 = generateStoryCards(data).find((c) => c.number === 4)!;
+      expect(card4.metrics.userPickedCount).toBe(1);
+
+      const scene = buildStoryScenes(data, 'self')[6];
+      const copy = scene.headline + scene.lines.join('');
+      expect(scene.status).toBe('ready');
+      expect(copy).not.toMatch(/0\s*件/);
+      expect(copy).toContain('1笔');
+      expect(copy).toContain(verdict);
+      expect(copy).toContain(merchant);
+      expect(scene.evidenceIds).toContain(evidenceId);
+    }
+  });
+
+  it('uses the consistent review count without exposing sensitive merchants when details are filtered', () => {
+    const data = createEmptyYearbook(2026);
+    data.transactions.push(makeTx('sensitive-fee-review', '2026-06-11T15:00:00+08:00', {
+      kind: 'fee', merchant: '某医院特需门诊', category: '医疗健康', reviewVerdict: '说不清', evidenceIds: ['ev-sensitive-fee'],
+    }));
+    const scene = buildStoryScenes(data, 'self')[6];
+    expect(JSON.stringify(scene)).not.toContain('某医院');
+    expect(scene.headline).toContain('1笔');
+    expect(scene.headline + scene.lines.join('')).not.toMatch(/0\s*件/);
+  });
+
   it('caps story photos at three, places them by scene, and filters unsafe src even without import', () => {
     const data = createEmptyYearbook(2026);
     data.storyPhotos = [
