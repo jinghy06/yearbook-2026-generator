@@ -94,7 +94,7 @@ npm run dev
 - 查看各类记录的数量、时间覆盖范围和数据缺口。斜线或留白代表“未接入 / 无记录”，不是低分。
 - 核对账单口径：内部转账、信用卡还款不计入日常消费；退款回原品类；现金提取和来源不明的代付保留“去向未知 / 待确认”。
 - 查看 Agent 指标分母：API 等价估算与实际扣款分开看；权限模式快照不等于批准率；墙钟时长不等于专注工作时长。
-- 查看 Git 归因：`ci_bot` 单独剔除；无尾标、无会话证据的提交保留为 `unknown`，不硬算“纯人类”或“AI 代码占比”。
+- 查看 Git 归因：`ci_bot` 单独剔除；不命中本人 `humanLogins` / `humanEmails` 名单、也不属于 `agentLogins` 的提交保留为 `unknown`（协作尾标只作子统计，不改变四桶归属），不硬算“纯人类”或“AI 代码占比”。
 
 ### 第三步：处理候选关联与每月补录
 
@@ -189,12 +189,12 @@ npm run preview
 
 ## 4. 样例文件清单
 
-仓库内所有公开样例都在 `public/samples/` 下，内容全部为虚构，可直接下载或通过应用的「导入」功能读取。开发或预览服务器启动后，也可以通过 `/samples/<文件名>` 访问（例如 `http://localhost:5173/samples/transactions.csv`）。
+仓库内所有公开样例都在 `public/samples/` 下，内容全部为虚构，可直接下载或通过应用的「导入」功能读取。开发或预览服务器启动后，也可以通过 `/samples/<文件名>` 访问（例如 `http://127.0.0.1:5173/samples/transactions.csv`）。
 
 | 文件 | 性质 | 内容 |
 |---|---|---|
 | [`public/samples/yearbook-demo.json`](public/samples/yearbook-demo.json) | 完整虚构演示项目（与内置演示工厂 `createFictionalSampleYearbook()` 同源） | 112 笔交易、303 条 Agent 事件、132 条提交、3 个订阅、2 件耐用品、6 个项目、12 个月补录、9 条跨源关联和 12 条卡片文案覆盖；覆盖四幕十二卡。刻意未接入 `github_api`（`gitPullRequests` 为 `[]`），用来展示卡片背面的“未接入来源”缺口说明 |
-| [`public/samples/yearbook-blank.json`](public/samples/yearbook-blank.json) | 空白项目模板（`createEmptyYearbook(2026)` 原样导出） | `schemaVersion: 1`、`isFictionalDemo: false`、5 个来源均为 `connected: false`、全部 12 个数据数组为 `[]`，`settings` 完整，适合导入后手动填写或测试导入器 |
+| [`public/samples/yearbook-blank.json`](public/samples/yearbook-blank.json) | 空白项目模板（`createEmptyYearbook(2026)` 原样导出） | `schemaVersion: 1`、`isFictionalDemo: false`；`sources` 含 5 项 `connected: false` 的来源说明，其余 **11 个数据数组全部为 `[]`**，`settings` 完整，适合导入后手动填写或测试导入器 |
 | [`public/samples/transactions.csv`](public/samples/transactions.csv) | 账单 CSV 可导入样例（36 行） | 含日常消费、非刚需标记、订阅扣款与调价、退款回原类、成对内部转账、信用卡还款、理财 / 押金 / 本金、现金提取、未知代付、四种判词等虚构记录 |
 | [`public/samples/agent-events.csv`](public/samples/agent-events.csv) | Agent 事件 CSV 可导入样例（185 行） | 覆盖 12 个月的 24 个编码任务（含失败重试、同参循环、验证通过 / 失败、allow / deny、compact、token 与 API 等价估值）及探索问答、sidechain 样本 |
 | [`public/samples/commits.csv`](public/samples/commits.csv) | Git 提交 CSV 可导入样例（19 行） | 含人类、协作尾标、Agent 作者、CI bot、未知归因及 merge、lockfile、generated、vendor、格式化、fork 非合并等排除场景 |
@@ -227,7 +227,7 @@ CSV 样例本身就是按表头和格式要求填好的“带数据模板”：�
 
 ### 5.2 项目 JSON 顶层模型（`YearbookData`）
 
-JSON 顶层必须是一个对象。所有 12 个数组字段即使没数据也必须写成 `[]`，`settings` 必须是一个对象；顶层出现未定义的额外字段会被判为导入错误（防止拼错字段名被静默忽略）。
+JSON 顶层必须是一个对象。所有 12 个数组字段（`sources` 加其余 11 个数据数组）都必须是数组（无数据写 `[]`；空白工厂的 `sources` 默认给出 5 项 `connected: false` 的来源说明），`settings` 必须是一个对象；顶层出现未定义的额外字段会被判为导入错误（防止拼错字段名被静默忽略）。
 
 | 顶层字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -474,7 +474,7 @@ JSON 顶层必须是一个对象。所有 12 个数组字段即使没数据也�
 
 #### `StoryCard`（卡片对象说明）
 
-十二张卡是由 `generateStoryCards` 根据上述数据和 `cardOverrides` **计算出来**的视图对象（ID 为 `card-01`–`card-12`，含 `number` 1–12、`actId` `act-1`–`act-4`、`title`、`tags`（`原始记录` / `候选关联` / `我的补录`）、`status`（`ready` / `degraded_cases` / `awaiting_input`）、`metrics`、`denominators`、`evidenceIds`、`front`（`symbol`、`headline`、`userText`、`visualNote`）、`back`（`legend`、`formula`、`denominatorNote`、`coverage`、`missingSources`、`exclusions`、`boundaries`）和 `privacy`）。项目 JSON 里保存的是输入与 `cardOverrides`，不需要手工在 JSON 里维护 `StoryCard`。暗卡（`allowEvidenceLink: false`）即使填了 `linkedIds`，这些 ID 也不会被放进第 12 卡的 `evidenceIds`。
+十二张卡是由 `generateStoryCards` 根据上述数据和 `cardOverrides` **计算出来**的视图对象（ID 为 `card-01`–`card-12`，含 `number` 1–12、`actId` `act-1`–`act-4`、`actTitle`、`title`、`primaryTag`（主标签，`tags` 数组的首项）与 `tags`（取自 `原始记录` / `候选关联` / `我的补录`）、`status`（`ready` / `degraded_cases` / `awaiting_input`）、`metricKey`（指标键名）、`metrics`（数值/字符串/空值指标字典）、`denominators`（分母字典）、`evidenceIds`、`caseStudyIds`（降级案例 ID 列表）、`front`（`symbol`、`headline`、`userText`、`visualNote`）、`back`（`legend`、`formula`、`denominatorNote`、`coverage`、`missingSources`、`exclusions`、`boundaries`）、`privacy` 和 `isDemo`（是否虚构演示卡））。图例项 `CardLegendItem` 含 `label`（标签名）、`value`（显示值）和 `shape`（`solid` 实心 / `hollow` 空心 / `hatch` 斜线纹理）。项目 JSON 里保存的是输入与 `cardOverrides`，不需要手工在 JSON 里维护 `StoryCard`。暗卡（`allowEvidenceLink: false`）即使填了 `linkedIds`，这些 ID 也不会被放进第 12 卡的 `evidenceIds`。
 
 跨源关联的连线与排序规则（`src/lib/links.ts`）：
 
@@ -752,60 +752,43 @@ sha,repoId,authorName,authorEmail,authorLogin,authorTs,committerTs,pushTs,parent
 
 ### 安装与启动
 
-**`npm install` 报 `EBADENGINE` 或 Node 版本不支持**
-：执行 `node -v` 确认是 20.19+ 或 22.12+。切换 Node 版本后删除 `node_modules`（和必要时重新生成锁文件前先确认团队约定）再运行 `npm install`。
+**`npm install` 报 `EBADENGINE` 或 Node 版本不支持**：执行 `node -v` 确认是 20.19+ 或 22.12+。切换 Node 版本后删除 `node_modules`（和必要时重新生成锁文件前先确认团队约定）再运行 `npm install`。
 
-**下载解压后运行命令提示找不到 `package.json`**
-：你当前终端目录不对。用 `cd` 进入同时包含 `package.json` 和 `index.html` 的那一层目录再执行命令。
+**下载解压后运行命令提示找不到 `package.json`**：你当前终端目录不对。用 `cd` 进入同时包含 `package.json` 和 `index.html` 的那一层目录再执行命令。
 
-**端口 5173 被占用 / 浏览器打不开**
-：看终端实际打印的端口号；也可以换端口启动，例如 `npm run dev -- --port 5175`。确认终端进程没有被关闭。
+**端口 5173 被占用 / 浏览器打不开**：看终端实际打印的端口号；也可以换端口启动，例如 `npm run dev -- --port 5175`。确认终端进程没有被关闭。
 
-**`npm run preview` 打不开或内容很旧**
-：先重新运行 `npm run build`，再运行 `npm run preview`；确认 preview 进程使用的是最新生成的 `dist/`。
+**`npm run preview` 打不开或内容很旧**：先重新运行 `npm run build`，再运行 `npm run preview`；确认 preview 进程使用的是最新生成的 `dist/`。
 
 ### 导入与数据
 
-**JSON 导入失败，提示格式或字段错误**
-：用编辑器确认文件是 UTF-8、以 `{` 开头，能用 `JSON.parse` 解析；检查是否少逗号、多了尾逗号，或误把 CSV 文件当 JSON 导入。对照 `yearbook-demo.json` 检查必填字段、数组类型和枚举值。程序校验失败时不会把半截非法数据悄悄当成成功导入。
+**JSON 导入失败，提示格式或字段错误**：用编辑器确认文件是 UTF-8、以 `{` 开头，能用 `JSON.parse` 解析；检查是否少逗号、多了尾逗号，或误把 CSV 文件当 JSON 导入。对照 `yearbook-demo.json` 检查必填字段、数组类型和枚举值。程序校验失败时不会把半截非法数据悄悄当成成功导入。
 
-**CSV 导入报“缺少列 / 表头不匹配”**
-：第一行必须是精确英文表头（区分大小写、不要多前导空格），不要保留 Excel 或支付宝 / 微信原始导出文件前面的说明行。先打开样例 CSV 对照列名，详见 [5.3](#53-csv-通用规则)。
+**CSV 导入报“缺少列 / 表头不匹配”**：第一行必须是精确英文表头（表头名区分大小写，拼写须一致），不要保留 Excel 或支付宝 / 微信原始导出文件前面的说明行。先打开样例 CSV 对照列名，详见 [5.3](#53-csv-通用规则)。
 
-**CSV 金额对不上或报 `amount` 格式错误**
-：交易 CSV 的 `amount` 填**十进制元**（如 `12.34`，最多两位小数），而 JSON 的 `amountCents` 和 Agent CSV 的 `apiEquivalentCents` / `paidCents` 填**整数分**（如 `1234`）。不要在数字里夹带 `¥`、千分位逗号、正负号或空格。带逗号的文本必须用英文双引号包起来。
+**CSV 金额对不上或报 `amount` 格式错误**：交易 CSV 的 `amount` 填**十进制元**（如 `12.34`，最多两位小数），而 JSON 的 `amountCents` 和 Agent CSV 的 `apiEquivalentCents` / `paidCents` 填**整数分**（如 `1234`）。不要在数字里夹带 `¥`、千分位逗号、正负号或空格。带逗号的文本必须用英文双引号包起来。
 
-**日期没有算进 2026 年 / 月份错位**
-：优先使用带时区偏移的 ISO 8601 时间（如 `2026-03-08T09:30:00+08:00`），不要只写不带时区的本地字符串再跨时区打开。检查日期是否落在年报统计窗口内。
+**日期没有算进 2026 年 / 月份错位**：优先使用带时区偏移的 ISO 8601 时间（如 `2026-03-08T09:30:00+08:00`），不要只写不带时区的本地字符串再跨时区打开。检查日期是否落在年报统计窗口内。
 
-**退款或转账被算进了消费**
-：检查交易类型 / 分类枚举是否填对，退款是否填写了原交易关联字段（`refundOf` 或对应字段名，见字段表），内部转账双方是否使用了配对标识。未配对的转账 / 退款会在待确认或排除说明里出现，不会静默消失。
+**退款或转账被算进了消费**：检查交易类型 / 分类枚举是否填对，退款是否填写了原交易关联字段（`refundOf` 或对应字段名，见字段表），内部转账双方是否使用了配对标识。未配对的转账 / 退款会进入财务指标的 `transfers.unpairedIds` / `refunds.unmatchedIds` 和 `pendingReview` 待复核列表。
 
-**Agent 成本看起来很高 / 和信用卡扣款不一致**
-：Agent 日志里的 `cost` 多数是按 API 价目表折算的**等价估算**，不是订阅套餐下的真实扣款；实付金额以账单为准。工具缓存读取 token、流式分块或 resume 重复记录若未正确去重，也会放大用量，请核对事件唯一 ID。
+**Agent 成本看起来很高 / 和信用卡扣款不一致**：Agent 事件里的 `apiEquivalentCents` 多数是按 API 价目表折算的**等价估算**，不是订阅套餐下的真实扣款；实付金额看 `paidCents` 并以账单为准。流式分块或 resume 重复记录若 `messageId` / `requestId` 没填对，会影响 usage 归并去重。
 
-**刷新页面后数据没了**
-：这是设计使然——本工具不写 `localStorage` / `IndexedDB`。重新导入你刚才导出的项目 JSON 即可恢复；如果尚未导出，内存中的未保存修改无法找回。
+**刷新页面后数据没了**：这是设计使然——本工具不写 `localStorage` / `IndexedDB`。重新导入你刚才导出的项目 JSON 即可恢复；如果尚未导出，内存中的未保存修改无法找回。
 
 ### 导出、打印与分享
 
-**导出的独立 HTML 双击后样式或字体和开发页略有差异**
-：独立 HTML 使用内联 CSS 和本机系统字体回退栈（如 Noto Sans SC / 苹方 / 微软雅黑 / 宋体），不加载外部字体文件，并通过 CSP `default-src 'none'` 禁止外部请求和脚本。不同电脑安装的中文字体不同，字形略有差异是正常的；可断网双击验证它能完整离线显示。
+**导出的独立 HTML 双击后样式或字体和开发页略有差异**：独立 HTML 使用内联 CSS 和本机系统字体回退栈（如 Noto Sans SC / 苹方 / 微软雅黑 / 宋体），不加载外部字体文件，并通过 CSP `default-src 'none'` 禁止外部请求和脚本。不同电脑安装的中文字体不同，字形略有差异是正常的；可断网双击验证它能完整离线显示。
 
-**独立 HTML / Markdown 导出后少了好几张卡**
-：检查导出受众档位是否为 `trusted` 或 `public`。`trusted` 只导出卡片隐私为 `trusted`/`public` 的卡，`public` 只导出 `public` 的卡；另外 `cardOverrides.hidden: true` 的卡也会从生成结果中移除。需要完整私享版时请选 `self`。
+**独立 HTML / Markdown 导出后少了好几张卡**：检查导出受众档位是否为 `trusted` 或 `public`。`trusted` 只导出卡片隐私为 `trusted`/`public` 的卡，`public` 只导出 `public` 的卡；另外 `cardOverrides.hidden: true` 的卡也会从生成结果中移除。需要完整私享版时请选 `self`。
 
-**PNG 上的话被截成了省略号**
-：Canvas 绘制有行数上限（正面读数 3 行、你的话 8 行）。把卡面短句改短、提炼成一句核心的话再导出，比把长段落硬塞进票卡更清晰。
+**PNG 上的话被截成了省略号**：Canvas 绘制有行数上限（正面读数 3 行、你的话 8 行）。把卡面短句改短、提炼成一句核心的话再导出，比把长段落硬塞进票卡更清晰。
 
-**PNG 文字没显示全或截图截到动画中间**
-：导出前等页面字体加载和动画完成；逐个点击导出按钮，不要用系统截图工具截半屏代替。导出后用图片查看器看一遍 1080×1920 全图。
+**PNG 文字没显示全或截图截到动画中间**：导出前等页面字体加载和动画完成；逐个点击导出按钮，不要用系统截图工具截半屏代替。导出后用图片查看器看一遍 1080×1920 全图。
 
-**打印出来没有底色 / 变成 A4 / 卡片被拦腰截断**
-：打印设置里手动选纸张 **A5**，勾选 **背景图形**；用打印预览翻页检查分页。浏览器打印对话框设置不会写进导出文件，需要另存为 PDF 时再核对一次页数和文字层。
+**打印出来没有底色 / 变成 A4 / 卡片被拦腰截断**：打印设置里手动选纸张 **A5**，勾选 **背景图形**；用打印预览翻页检查分页。浏览器打印对话框设置不会写进导出文件，需要另存为 PDF 时再核对一次页数和文字层。
 
-**找不到导入后的样例按钮或下载链接**
-：README 里的链接是相对仓库源码的路径；如果你在网页里操作，使用页面上的导入文件选择框，或在浏览器地址栏访问开发服务器下的 `/samples/<文件名>` 验证静态样例是否存在（文件需位于 `public/samples/`，生产构建后在 `dist/samples/`）。
+**找不到导入后的样例按钮或下载链接**：README 里的链接是相对仓库源码的路径；如果你在网页里操作，使用页面上的导入文件选择框，或在浏览器地址栏访问开发服务器下的 `/samples/<文件名>` 验证静态样例是否存在（文件需位于 `public/samples/`，生产构建后在 `dist/samples/`）。
 
 ---
 
@@ -818,6 +801,6 @@ sha,repoId,authorName,authorEmail,authorLogin,authorTs,committerTs,pushTs,parent
 3. **MCC / 商户类别 ≠ 商品用途**：在超市买了电器、在药房买了日用品，都不能只凭商户类别断定用途；现金和代付允许标“未知”。
 4. **API 等价估值 ≠ 实付**：订阅套餐里折算出来的模型调用价值只是参考估算。
 5. **权限模式 ≠ 批准结果**：`permissionMode` 只是模式快照；明确的 allow / deny 只认可验证事件。
-6. **尾标 ≠ 完整归因**：`Co-authored-by` 可能漏写、手填或被 squash 丢弃；`ci_bot` 单独剔除，无证据提交保留 `unknown`。不发布缺乏逐行链路的“AI 代码行占比”。
+6. **尾标 ≠ 完整归因**：`Co-authored-by` 可能漏写、手填或被 squash 丢弃；`ci_bot` 单独剔除，不命中本人身份名单的提交保留 `unknown`。不发布缺乏逐行链路的“AI 代码行占比”。
 7. **不推断敏感人生事实**：不会由医院 / 药房 / 鲜花 / 房租 / 深夜提交推断疾病、怀孕、分手、丧亲、孝心、懒惰或 burnout。
 8. **机器不写人生意义**：你可以改判词、改标题、删卡片文字、拒绝候选关联，也可以只留一本完全由自己书写的年报。
