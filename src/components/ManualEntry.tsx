@@ -47,6 +47,7 @@ function MemoryEditor({ data, month, existing, onDispatch }: MemoryEditorProps) 
   const themeInfo = MONTH_THEMES[month - 1];
   const [text, setText] = useState(existing?.text ?? '');
   const [sensory, setSensory] = useState(existing?.sensory ?? '');
+  const [city, setCity] = useState(existing?.city ?? '');
   const [datePrecision, setDatePrecision] = useState<DatePrecision>(existing?.datePrecision ?? 'month');
   const [dateText, setDateText] = useState(existing?.dateText ?? `${data.year}-${String(month).padStart(2, '0')}`);
   const [visibility, setVisibility] = useState<PrivacyLevel>(existing?.visibility ?? 'self');
@@ -91,6 +92,7 @@ function MemoryEditor({ data, month, existing, onDispatch }: MemoryEditorProps) 
       datePrecision,
       text: text.trim(),
       sensory: sensory.trim() || undefined,
+      city: city.trim() || undefined,
       visibility,
       linkedIds,
       allowEvidenceLink: !isDark,
@@ -120,6 +122,7 @@ function MemoryEditor({ data, month, existing, onDispatch }: MemoryEditorProps) 
         visibility: 'self',
         allowEvidenceLink: true,
         bystanderConsent,
+        ...(city.trim() ? { city: city.trim() } : {}),
         skipped: true,
         isDarkCard: false,
         theme: themeInfo.theme,
@@ -152,6 +155,16 @@ function MemoryEditor({ data, month, existing, onDispatch }: MemoryEditorProps) 
           placeholder="例如：雨后柏油路的气味、键盘青轴声、窗台晒暖的玻璃"
           onChange={(e) => setSensory(e.target.value)}
         />
+      </div>
+
+      <div className="field-group">
+        <label htmlFor="memory-city" className="field-label">城市足迹（可选；留空表示不记录城市）</label>
+        <input
+          id="memory-city" name="city" type="text" value={city}
+          placeholder="例如：杭州、成都、上海"
+          onChange={(e) => setCity(e.target.value)}
+        />
+        <p className="field-hint">会自动带入已保存的城市；只有本人清空输入框并保存才会移除城市记录。</p>
       </div>
 
       <div className="field-row-2">
