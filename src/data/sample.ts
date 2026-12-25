@@ -80,6 +80,7 @@ export function createFictionalSampleYearbook(now = '2026-12-31T20:00:00+08:00')
         localTz: 'Asia/Shanghai',
         merchant: idx === 2 && m % 4 === 0 ? '街角另一间咖啡铺（虚构）' : '晨光咖啡（虚构）',
         category: '咖啡与茶饮',
+        city: m <= 4 ? '上海' : m <= 8 ? '杭州' : '苏州',
         essential: false,
         accountId: 'demo-alipay',
         evidenceIds: ev(id, 'bill', 'bill'),
@@ -95,6 +96,7 @@ export function createFictionalSampleYearbook(now = '2026-12-31T20:00:00+08:00')
       localTz: 'Asia/Shanghai',
       merchant: '邻里商超（虚构）',
       category: '日常食品',
+      city: m <= 4 ? '上海' : m <= 8 ? '杭州' : '苏州',
       essential: true,
       accountId: 'demo-wechat',
       evidenceIds: ev(gId, 'bill', 'bill'),
@@ -198,6 +200,22 @@ export function createFictionalSampleYearbook(now = '2026-12-31T20:00:00+08:00')
       currency: 'CNY', tsAuth: iso(m, day, 15, 30), localTz: 'Asia/Shanghai', accountId: 'demo-bank',
       evidenceIds: ev(id, 'bill', tag), ...extra,
     });
+  });
+
+  const ordinaryMealId = 'tx-ordinary-noodle-may16';
+  addTx({
+    id: ordinaryMealId,
+    kind: 'purchase',
+    amountCents: 3200,
+    currency: 'CNY',
+    tsAuth: iso(5, 16, 12, 40),
+    localTz: 'Asia/Shanghai',
+    merchant: '河畔面馆（虚构）',
+    category: '餐饮',
+    city: '杭州',
+    essential: true,
+    accountId: 'demo-wechat',
+    evidenceIds: ev(ordinaryMealId, 'bill', 'bill'),
   });
 
   data.durableItems = [
@@ -340,6 +358,27 @@ export function createFictionalSampleYearbook(now = '2026-12-31T20:00:00+08:00')
     }
   }
 
+  const ordinaryPromptTs = iso(5, 16, 15, 10);
+  const ordinaryPromptId = 'ag-ordinary-prompt-may16';
+  addAgent({
+    id: ordinaryPromptId, kind: 'prompt', sessionId: 'ses-may16-ordinary', ts: ordinaryPromptTs, localTz: 'Asia/Shanghai', sourceTool: 'demo-cli',
+    taskId: 'task-5-ordinary', taskLayer: 'coding', inputKind: 'human', promptText: '帮我把页面按钮的间距调舒服一点（虚构）',
+    evidenceIds: ev(ordinaryPromptId, 'agent', 'session'),
+  });
+  const ordinaryEditId = 'ag-ordinary-edit-may16';
+  addAgent({
+    id: ordinaryEditId, kind: 'tool_call', sessionId: 'ses-may16-ordinary', ts: at(ordinaryPromptTs, 14), localTz: 'Asia/Shanghai', sourceTool: 'demo-cli',
+    taskId: 'task-5-ordinary', taskLayer: 'coding', toolName: 'Edit', argsFingerprint: 'may16-button-spacing', outcome: 'success', durationMs: 32000,
+    evidenceIds: ev(ordinaryEditId, 'agent', 'session'),
+  });
+
+  const nightEditId = 'ag-late-edit-2026-12-18';
+  addAgent({
+    id: nightEditId, kind: 'tool_call', sessionId: 'ses-dec18-late', ts: iso(12, 18, 23, 47), localTz: 'Asia/Shanghai', sourceTool: 'demo-cli',
+    taskId: 'task-12-late-edit', taskLayer: 'coding', toolName: 'Edit', argsFingerprint: 'fictional-late-edit-1218', outcome: 'success', durationMs: 38000,
+    evidenceIds: ev(nightEditId, 'agent', 'session'),
+  });
+
   const gitCommits: GitCommit[] = [];
   const repoIds = ['repo-alpha', 'repo-beta', 'repo-gamma'];
   for (let m = 1; m <= 12; m += 1) {
@@ -397,6 +436,22 @@ export function createFictionalSampleYearbook(now = '2026-12-31T20:00:00+08:00')
     });
   }
 
+  const ordinarySha = 'sha-may16-ordinary-fictional';
+  gitCommits.push({
+    sha: ordinarySha,
+    repoId: 'repo-beta',
+    authorName: '演示作者',
+    authorLogin: 'demo-author',
+    authorEmail: 'demo@example.invalid',
+    authorTs: iso(5, 16, 18, 25),
+    committerTs: iso(5, 16, 18, 25),
+    parents: ['parent-may16'],
+    message: 'fix: 调整按钮间距（虚构）',
+    trailers: [],
+    files: [{ path: 'src/button.css', added: 6, deleted: 3 }],
+    evidenceIds: ev(ordinarySha, 'git', 'git'),
+  });
+
   const projects: Project[] = [
     { id: 'proj-newborn', name: '岁末小工具（虚构）', repoId: 'repo-alpha', createdAt: iso(12, 8, 10), lastActiveAt: iso(12, 24, 18), restartCount: 0, evidenceIds: ev('proj-1', 'git', 'project') },
     { id: 'proj-long', name: '长跑笔记库（虚构）', repoId: 'repo-beta', isPrivateRepo: true, createdAt: '2025-04-10T10:00:00+08:00', lastActiveAt: iso(12, 22, 16), restartCount: 0, evidenceIds: ev('proj-2', 'git', 'project') },
@@ -409,6 +464,20 @@ export function createFictionalSampleYearbook(now = '2026-12-31T20:00:00+08:00')
   const themes = [
     '钟表与时间', '路上与通勤', '谢谢与善意', '镜子与衣着', '留下的物品', '独处与陪伴',
     '摩擦与抱怨', '注意力与 Agent', '待办与冬眠', '混合情绪', '房间与工作台', '气味、声音与道别',
+  ];
+  const lifeNotes = [
+    '新年第一天没设闹钟，醒来先把窗打开了。',
+    '下雨忘带伞，在地铁口多站了十分钟。',
+    '',
+    '路过花店，给自己带回了一小把洋桔梗。',
+    '把用了很久的耳机套换成了新的。',
+    '',
+    '傍晚绕着小区多走了一圈，风比前阵子凉了一点。',
+    '把冰箱里剩下的番茄煮成了一锅汤。',
+    '',
+    '旧相机送出去之前，擦了一遍镜头盖。',
+    '周末下午什么也没安排，晒了会儿太阳。',
+    '把窗台上的旧杯子挪到了书桌右手边。',
   ];
   const memories = Array.from({ length: 12 }, (_, i) => {
     const m = i + 1;
@@ -425,7 +494,7 @@ export function createFictionalSampleYearbook(now = '2026-12-31T20:00:00+08:00')
         ? ''
         : dark
           ? `第 ${m} 月暗卡：只留给自己看的一句虚构句子，不挂任何证据。`
-          : `虚构补录示例（${m} 月）：把窗台上的旧杯子挪到了书桌右手边。`,
+          : lifeNotes[i],
       linkedIds: dark ? [`dark-private-ref-${m}`] : eids,
       visibility: dark ? ('self' as const) : ('trusted' as const),
       allowEvidenceLink: !dark,

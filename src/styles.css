@@ -695,6 +695,7 @@ dialog.confirm-dialog h2 { font-size: 24px; margin-bottom: 12px; }
 .story-scene-bottom { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px 20px; border-top: 1px solid rgba(200, 191, 174, 0.85); padding-top: 14px; }
 .story-scroll-cue { font-size: 12px; letter-spacing: 0.12em; color: var(--muted); }
 .story-scene-actions { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.story-scene-bottom-actions-only .story-scene-actions { margin-left: auto; }
 .story-inline-btn { min-height: 44px; padding: 6px 4px; border: 0; border-bottom: 1px solid var(--rule); background: transparent; font-size: 13px; color: var(--green); }
 .story-inline-btn:hover, .story-inline-btn[aria-expanded="true"] { border-bottom-color: var(--red); color: var(--red); }
 .story-editor-wrap:empty { display: none; }
