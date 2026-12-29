@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import { existsSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import type { StoryPhoto, StorySceneKey } from '../../src/types/yearbook';
 import { STORY_SCENE_KEYS } from '../../src/types/yearbook';
 import { validateYearbookData } from '../../src/lib/import';
 import { EXIT_CODES, CliError } from './exitCodes';
-import { writeYearbookAtomic, type WorkspacePaths } from './workspace';
+import { recordProtectedSource, writeYearbookAtomic, type WorkspacePaths } from './workspace';
 
 export async function runPhotoAddCommand(
   paths: WorkspacePaths,
@@ -76,9 +76,10 @@ export async function runPhotoAddCommand(
   const id = `photo-${randomBytes(6).toString('hex')}`;
   const fileName = `${sceneId}-${id}.jpg`;
   const outputPath = join(paths.photosDir, fileName);
-  writeFileSync(outputPath, jpegBuffer, { flag: 'wx' });
-
   try {
+    mkdirSync(paths.photosDir, { recursive: true });
+    writeFileSync(outputPath, jpegBuffer, { flag: 'wx' });
+    recordProtectedSource(paths, fileInput);
     const photo: StoryPhoto = {
       id,
       src: `data:image/jpeg;base64,${jpegBuffer.toString('base64')}`,

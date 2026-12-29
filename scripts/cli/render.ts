@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { PrivacyLevel, YearbookData } from '../../src/types/yearbook';
 import { STORY_SCENE_KEYS } from '../../src/types/yearbook';
 import { generateStoryCards } from '../../src/lib/cards';
@@ -7,7 +7,13 @@ import { exportProjectJson, renderMarkdownExport } from '../../src/lib/export';
 import { renderStoryHtml } from '../../src/lib/storyExport';
 import type { Browser } from 'playwright';
 import { EXIT_CODES, CliError } from './exitCodes';
-import { writeFileAtomic, type WorkspacePaths } from './workspace';
+import {
+  canonicalPath,
+  isSameOrInsideCanonical,
+  readProtectedSourcePaths,
+  writeFileAtomic,
+  type WorkspacePaths,
+} from './workspace';
 
 export type RenderFormat = 'html' | 'markdown' | 'json' | 'png' | 'a5';
 export type RenderAudience = PrivacyLevel;
@@ -32,22 +38,43 @@ html, body { width: 148mm !important; height: auto !important; overflow: visible
 .demo-notice { display: none !important; }
 `;
 
-function assertSafeOutputTarget(paths: WorkspacePaths, target: string): void {
-  const rel = relative(paths.dir, target);
-  const insideWorkspace = !isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`);
-  if (!insideWorkspace) return;
-  const normalized = rel.split(sep).join('/');
-  if (
-    normalized === 'yearbook.json' ||
-    normalized === 'agent-guide.md' ||
-    normalized.startsWith('data/') ||
-    normalized.startsWith('photos/')
-  ) {
-    throw new CliError(
-      EXIT_CODES.USAGE,
-      'UNSAFE_OUT_PATH',
-      `--out 不能覆盖工作区源文件或原始资料目录（${normalized}）；请选择 out/ 或其他独立输出路径`,
-    );
+function assertSafeOutputTarget(paths: WorkspacePaths, target: string, format: RenderFormat): void {
+  const targetCanonical = canonicalPath(target);
+  const protectedDirs = [paths.dataDir, paths.photosDir].map((p) => canonicalPath(p));
+  const protectedFiles = [
+    paths.dataPath,
+    paths.guidePath,
+    ...readProtectedSourcePaths(paths),
+  ].map((p) => canonicalPath(p));
+
+  const unsafe = (reason: string): never => {
+    throw new CliError(EXIT_CODES.USAGE, 'UNSAFE_OUT_PATH', `--out 不安全（${reason}）：${target}`);
+  };
+
+  for (const dirCanonical of protectedDirs) {
+    if (isSameOrInsideCanonical(targetCanonical, dirCanonical)) {
+      unsafe('位于受保护的 data/ 或 photos/ 目录内');
+    }
+    if (format === 'png' && isSameOrInsideCanonical(dirCanonical, targetCanonical)) {
+      unsafe('PNG 目标目录与受保护的 data/ 或 photos/ 目录重叠');
+    }
+  }
+
+  if (format === 'png' && existsSync(target) && !statSync(target).isDirectory()) {
+    unsafe('PNG 的 --out 必须是目录路径，不能指向文件');
+  }
+
+  for (const fileCanonical of protectedFiles) {
+    if (targetCanonical === fileCanonical) {
+      unsafe('不能覆盖工作区文件或已导入/使用的源文件');
+    }
+    if (existsSync(target) && existsSync(fileCanonical) && statSync(target).isFile()) {
+      const a = statSync(target);
+      const b = statSync(fileCanonical);
+      if (a.ino !== 0 && b.ino !== 0 && a.dev === b.dev && a.ino === b.ino) {
+        unsafe('与受保护源文件指向同一文件');
+      }
+    }
   }
 }
 
@@ -107,6 +134,13 @@ export async function runRenderCommand(
   }
   const format = formatInput as RenderFormat;
   const audience = audienceInput as RenderAudience;
+  if (format === 'json' && audience !== 'self') {
+    throw new CliError(
+      EXIT_CODES.USAGE,
+      'JSON_AUDIENCE_RESTRICTED',
+      `JSON 导出是包含暗卡、照片与改写的完整未裁剪备份，仅允许 --audience self；当前收到 ${audience}。请改用 self，或导出 html/markdown 的对应受众版本。`,
+    );
+  }
 
   const defaultFile =
     format === 'html'
@@ -131,8 +165,9 @@ export async function runRenderCommand(
     target = format === 'png' ? join(paths.outDir, `story-${audience}-png`) : join(paths.outDir, defaultFile);
   }
 
+  assertSafeOutputTarget(paths, target, format);
+
   if (format !== 'png') {
-    assertSafeOutputTarget(paths, target);
     const text =
       format === 'html'
         ? renderStoryHtml({ data, audience })

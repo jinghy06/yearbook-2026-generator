@@ -3,12 +3,13 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { YearbookData } from '../../src/types/yearbook';
 import { validateYearbookData } from '../../src/lib/import';
 import { EXIT_CODES, CliError } from './exitCodes';
@@ -94,4 +95,58 @@ export function readYearbookData(paths: WorkspacePaths): YearbookData {
     );
   }
   return result.data;
+}
+
+function resolveRealWithExistingAncestors(absPath: string): string {
+  try {
+    return realpathSync(absPath);
+  } catch {
+    const parent = dirname(absPath);
+    if (parent === absPath) return absPath;
+    return join(resolveRealWithExistingAncestors(parent), basename(absPath));
+  }
+}
+
+export function canonicalPath(input: string): string {
+  const resolved = resolveRealWithExistingAncestors(resolve(input));
+  const normalized = resolve(resolved);
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
+}
+
+export function isSameOrInsideCanonical(targetCanonical: string, dirCanonical: string): boolean {
+  const rel = relative(dirCanonical, targetCanonical);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+function protectedSourcesManifestPath(paths: WorkspacePaths): string {
+  return join(paths.dataDir, '.protected-sources.json');
+}
+
+export function readProtectedSourcePaths(paths: WorkspacePaths): string[] {
+  const manifest = protectedSourcesManifestPath(paths);
+  if (!existsSync(manifest)) return [];
+  try {
+    const parsed = JSON.parse(readFileSync(manifest, 'utf8')) as { sources?: unknown };
+    if (!Array.isArray(parsed.sources)) return [];
+    return [...new Set(parsed.sources.filter((s): s is string => typeof s === 'string').map((s) => canonicalPath(s)))];
+  } catch {
+    return [];
+  }
+}
+
+export function recordProtectedSource(paths: WorkspacePaths, sourceFile: string): void {
+  const canonical = canonicalPath(sourceFile);
+  const existing = readProtectedSourcePaths(paths).filter((item) => item !== canonical);
+  writeFileAtomic(
+    protectedSourcesManifestPath(paths),
+    `${JSON.stringify({ version: 1, sources: [...existing, canonical] }, null, 2)}\n`,
+  );
+}
+
+export function resolveWorkspaceInputFile(cwd: string, workspaceDir: string, fileInput: string): string {
+  if (isAbsolute(fileInput)) return fileInput;
+  const fromCwd = resolve(cwd, fileInput);
+  if (existsSync(fromCwd)) return fromCwd;
+  const fromWorkspace = resolve(workspaceDir, fileInput);
+  return existsSync(fromWorkspace) ? fromWorkspace : fromCwd;
 }

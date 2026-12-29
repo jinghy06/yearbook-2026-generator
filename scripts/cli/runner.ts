@@ -1,5 +1,4 @@
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { createEmptyYearbook } from '../../src/data/empty';
 import { validateYearbookData } from '../../src/lib/import';
 import { STORY_SCENE_KEYS, type StoryOverride, type StorySceneKey } from '../../src/types/yearbook';
@@ -13,6 +12,7 @@ import {
   ensureWorkspaceDirs,
   getWorkspacePaths,
   readYearbookData,
+  resolveWorkspaceInputFile,
   writeYearbookAtomic,
   type WorkspacePaths,
 } from './workspace';
@@ -149,6 +149,32 @@ function assertScene(scene: string): StorySceneKey {
     throw new CliError(EXIT_CODES.USAGE, 'INVALID_SCENE', `未知场景：${scene}；可选 ${STORY_SCENE_KEYS.join(' | ')}`);
   }
   return scene as StorySceneKey;
+}
+
+export function getServeHelpText(): string {
+  return [
+    'yearbook serve — 仅绑定 127.0.0.1 的本地故事预览（不访问外网）',
+    '',
+    '用法：npm run yearbook -- serve --dir <工作区目录> [--port 4173] [--json]',
+    '',
+    '参数：',
+    '  --dir <目录>   yearbook.json 所在工作区（默认当前目录）',
+    '  --port <端口>  监听端口 1–65535（开发/测试可用 0 由系统分配空闲端口，默认 4173）',
+    '  --help, -h     显示本帮助并立即退出，不启动服务器',
+    '  --json         启动成功后输出单行 JSON（含 url/port/host），或输出 help 的 JSON',
+    '',
+    '路由：/ 实时渲染 12 屏故事（?audience=self|trusted|public），/out/... 提供已导出的静态文件；不暴露原始 yearbook.json。',
+    '停止：Ctrl+C（SIGINT/SIGTERM），进程退出码 0。',
+  ].join('\n');
+}
+
+export function detectCommandFromArgv(argv: string[]): string {
+  try {
+    const parsed = parseArgs(argv);
+    return commandLabelFromPositionals(parsed.positionals);
+  } catch {
+    return argv.includes('serve') ? 'serve' : 'cli';
+  }
 }
 
 export function resolveServeOptions(argv: string[], cwd = process.cwd()): { paths: WorkspacePaths; port: number } {
@@ -288,11 +314,7 @@ export async function executeCli(argv: string[], options: ExecuteOptions = {}): 
     if (command === 'import') {
       const type = requiredStringFlag(flags, 'type');
       const fileFlag = requiredStringFlag(flags, 'file');
-      let filePath = resolve(cwd, fileFlag);
-      if (!existsSync(filePath) && !fileFlag.match(/^[a-zA-Z]:[\\/]/) && !fileFlag.startsWith('/')) {
-        const alt = resolve(paths.dir, fileFlag);
-        if (existsSync(alt)) filePath = alt;
-      }
+      const filePath = resolveWorkspaceInputFile(cwd, paths.dir, fileFlag);
       const result = runImportCommand(paths, type, filePath, data);
       const payload: Record<string, unknown> = { ok: true, command, ...result };
       return { exitCode: EXIT_CODES.OK, command, json: payload, human: buildHumanSummary(command, payload) };
@@ -341,7 +363,7 @@ export async function executeCli(argv: string[], options: ExecuteOptions = {}): 
     if (command === 'photo add') {
       const scene = requiredStringFlag(flags, 'scene');
       const fileFlag = requiredStringFlag(flags, 'file');
-      const filePath = resolve(cwd, fileFlag);
+      const filePath = resolveWorkspaceInputFile(cwd, paths.dir, fileFlag);
       const result = await runPhotoAddCommand(paths, scene, filePath, data);
       const payload: Record<string, unknown> = { ok: true, command, ...result };
       return { exitCode: EXIT_CODES.OK, command, json: payload, human: buildHumanSummary(command, payload) };

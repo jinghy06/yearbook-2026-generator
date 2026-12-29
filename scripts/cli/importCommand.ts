@@ -9,7 +9,7 @@ import {
   validateYearbookData,
 } from '../../src/lib/import';
 import { EXIT_CODES, CliError } from './exitCodes';
-import { writeYearbookAtomic, type WorkspacePaths } from './workspace';
+import { recordProtectedSource, writeYearbookAtomic, type WorkspacePaths } from './workspace';
 
 export type ImportType = 'transactions' | 'agent' | 'commits' | 'project';
 
@@ -46,7 +46,6 @@ const SPECS: Record<ImportType, ImportSpec> = {
   project: {
     collection: 'projects',
     idKey: 'id',
-    sourceKind: 'git',
     jsonKeys: ['projects'],
   },
 };
@@ -121,7 +120,8 @@ export function runImportCommand(
   }
 
   try {
-    const trimmed = rawText.trim();
+    const cleanText = rawText.startsWith('\uFEFF') ? rawText.slice(1) : rawText;
+    const trimmed = cleanText.trim();
     const asJson = type === 'project' || fileInput.toLowerCase().endsWith('.json') || trimmed.startsWith('[') || trimmed.startsWith('{');
     let parsedItems: unknown[];
     let receivedCount: number;
@@ -129,7 +129,7 @@ export function runImportCommand(
     if (asJson) {
       let parsed: unknown;
       try {
-        parsed = JSON.parse(rawText);
+        parsed = JSON.parse(cleanText);
       } catch (error) {
         throw new CliError(EXIT_CODES.DATA, 'IMPORT_JSON_SYNTAX', `JSON 语法错误：${error instanceof Error ? error.message : String(error)}`);
       }
@@ -181,6 +181,7 @@ export function runImportCommand(
       throw new DataImportError(check.issues);
     }
 
+    recordProtectedSource(paths, fileInput);
     if (toAdd.length > 0) writeYearbookAtomic(paths, check.data);
     const skippedDuplicates = receivedCount - toAdd.length;
     return {

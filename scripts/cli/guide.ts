@@ -31,7 +31,7 @@ export function buildAgentGuide(): string {
 - \`data/\`：放置原始 CSV/JSON 草稿。CLI 导入时只读源文件（不修改、不删除、不覆盖原文件），解析、去重、schema 校验全部在内存中通过后，才原子替换 \`yearbook.json\`。
 - \`photos/\`：\`photo add\` 处理后输出的 JPEG（自动旋转、去除 EXIF 等元数据、最长边不超过 1600），原图不动；同时把 \`data:image/jpeg;base64,...\` 写入 \`storyPhotos[].src\`。
 - \`agent-guide.md\`：本指南，由 \`init\` 或 \`agent-guide\` 写入。
-- \`out/\`：\`render\` 默认输出目录（也可用 \`--out\` 指定其他路径，但不能指向 \`yearbook.json\`、\`data/\`、\`photos/\` 或 \`agent-guide.md\`）。
+- \`out/\`：\`render\` 默认输出目录（也可用 \`--out\` 指定其他路径，但不能指向 \`yearbook.json\`、\`data/\`、\`photos/\`、\`agent-guide.md\` 或任何已导入/照片源文件；大小写变体与路径穿越同样拒绝，退出码 2 \`UNSAFE_OUT_PATH\`，PNG 目标目录也执行同样检查）。
 
 ## 导入字段与 CSV/JSON 规则
 
@@ -92,7 +92,7 @@ npm run yearbook -- serve --dir ./work/yearbook --port 4173 --json
 
 ### 渲染依赖、JSON 输出与稳定退出码
 
-- \`render --format html\` 复用 12 屏 \`renderStoryHtml\`（离线自包含，无外链图片/字体/脚本）；\`markdown\` 复用 \`renderMarkdownExport\`；\`json\` 复用 \`exportProjectJson\`（完整项目备份，不按 audience 裁剪敏感字段，勿公开分享）。
+- \`render --format html\` 复用 12 屏 \`renderStoryHtml\`（离线自包含，无外链图片/字体/脚本）；\`markdown\` 复用 \`renderMarkdownExport\`；\`json\` 复用 \`exportProjectJson\`（完整项目备份，不按 audience 裁剪敏感字段，故只允许 \`--audience self\`，传 \`public\`/\`trusted\` 直接以退出码 2 \`JSON_AUDIENCE_RESTRICTED\` 拒绝，勿公开分享）。
 - \`render --format png\` 用 Playwright Chromium 生成 12 张 \`1080x1920\` PNG（默认写 \`<dir>/out/story-<audience>-png/01-cover.png\` … \`12-signature.png\`，\`--out\` 指定目录）。\`--format a5\` 生成 12 页 A5（148mm×210mm）PDF（\`--out\` 指定 \`.pdf\` 文件）。
 - PNG/A5 需要本机已安装 Playwright 和 Chromium。若缺失会明确报错（退出码 5），绝不静默跳过或用假图代替：
   \`npm install\`（安装 sharp/playwright）并执行 \`npx playwright install chromium\`（Linux 系统依赖缺失时执行 \`npx playwright install-deps chromium\`）。

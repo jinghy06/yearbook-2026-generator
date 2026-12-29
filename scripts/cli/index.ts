@@ -1,6 +1,13 @@
 #!/usr/bin/env node
 import { EXIT_CODES, CliError } from './exitCodes';
-import { executeCli, isJsonRequested, resolveServeOptions } from './runner';
+import {
+  detectCommandFromArgv,
+  executeCli,
+  getServeHelpText,
+  isJsonRequested,
+  parseArgs,
+  resolveServeOptions,
+} from './runner';
 import { startPreviewServer } from './serve';
 
 function assertNodeVersion(): void {
@@ -18,6 +25,14 @@ async function runServe(argv: string[], json: boolean): Promise<void> {
   let running: Awaited<ReturnType<typeof startPreviewServer>> | undefined;
   try {
     assertNodeVersion();
+    const parsed = parseArgs(argv);
+    if (parsed.flags.help === true) {
+      const help = getServeHelpText();
+      if (json) process.stdout.write(`${JSON.stringify({ ok: true, command: 'serve', help })}\n`);
+      else process.stdout.write(`${help}\n`);
+      return;
+    }
+
     const { paths, port } = resolveServeOptions(argv);
     running = await startPreviewServer({ dir: paths.dir, port });
     const payload = {
@@ -56,8 +71,7 @@ async function runServe(argv: string[], json: boolean): Promise<void> {
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   const json = isJsonRequested(argv);
-  const firstPositional = argv.find((token) => !token.startsWith('--'));
-  if (firstPositional === 'serve') {
+  if (detectCommandFromArgv(argv) === 'serve') {
     await runServe(argv, json);
     return;
   }
