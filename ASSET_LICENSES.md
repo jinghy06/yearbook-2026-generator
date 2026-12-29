@@ -6,8 +6,8 @@
 
 - 默认视觉共 **12 幅主视觉**（9 张 Pexels 授权照片 + 3 幅 Pillow 原创程序艺术图），对应固定 12 屏各一幅，互不重复；另有 **1 张纸纹素材**（`paper-grain-texture.webp`）单独登记在 `STORY_VISUAL_TEXTURES`，不计入 12 屏主视觉。未使用任何 Unsplash+、付费图库素材或外链图床。
 - **全部默认视觉均为示例/意象素材，不是用户本人实拍照片，也不代表用户本人的真实经历**：映射中 `isExample: true`。界面与离线故事 HTML 的图注徽标统一按数据性质显示：
-  - `isFictionalDemo: true`（虚构演示）：徽标为 **「示例配图」**，多数版式同时显示 `layout.caption` 说明文字（部分版式只显示徽标）；
-  - `isFictionalDemo: false`（空白真实年结 / 用户本人数据但未放本人照片）：徽标为 **「意象图」**，同样只作情绪意象；
+  - `isFictionalDemo: true`（虚构演示）：徽标为 **「示例配图」**，只有年初、日常仪式、物件、那晚 4 屏显示 `layout.caption` 说明文字，多数版式只显示来源徽标；
+  - `isFictionalDemo: false`（空白真实年结 / 用户本人数据但未放本人照片）：徽标为 **「意象图」**，`layout.caption` 显示范围同上，同样只作情绪意象；
   - 某屏放入用户本人照片（`storyPhotos`）后：该屏主视觉替换默认配图，显示 **「本人照片」** 徽标（不再标「示例配图 / 意象图」）；图注 `caption` 只在 `self` 受众显示，`public` 受众不输出任何用户照片。
 - **运行时（React 应用）**：从本地 `/story-visuals/*.webp` 加载（代码经 `resolveStoryAssetUrl` 处理 Vite `BASE_URL`，`public/story-visuals/` 在构建后原样复制到 `dist/story-visuals/`），通过 `<picture><source media="(max-width: 760px)">` 切换桌面/移动裁切；首屏 `cover` 为 `loading="eager"` / `fetchpriority="high"`，其余屏为 `lazy`。映射中所有 `src` / `file` 均为本地路径，不含 `http(s)` 图片地址，运行时不向外部图库发请求。
 - **离线故事 HTML（`renderStoryHtml`）**：为了单文件断网可开并受 CSP `img-src data:` 约束，不直接读取 `dist/story-visuals/` 外链路径，而是把 `src/lib/storyInlineVisuals.ts` 里**预压缩的内联 WebP data URI**（`data:image/webp;base64,...`，含桌面/移动/缩略三档，由 `scripts/generate-story-inline-visuals.py` 生成）内联进 HTML；用户本人照片则以原有 `data:image/jpeg;base64,...` 或 `data:image/png;base64,...` 内联。离线 HTML 无 `<script>`、无外链资源。

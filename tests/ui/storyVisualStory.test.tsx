@@ -119,6 +119,14 @@ function pxValue(raw: string | undefined): number {
   return Number(match?.[1] ?? 0);
 }
 
+function paddingEdgesPx(decls: Record<string, string>): { top: number; right: number } {
+  const parts = (decls.padding ?? '').trim().split(/\s+/).filter(Boolean);
+  return {
+    top: pxValue(decls['padding-top'] ?? parts[0]),
+    right: pxValue(decls['padding-right'] ?? (parts.length >= 2 ? parts[1] : parts[0])),
+  };
+}
+
 describe('image-led 12-scene editorial story', () => {
   it('renders a default local responsive WebP picture, explicit size, alt and visible non-user label on all 12 demo screens', () => {
     const data = createFictionalSampleYearbook();
@@ -290,6 +298,36 @@ describe('image-led 12-scene editorial story', () => {
     expect(stageDecls.width).toBe('100%');
     expect(stageDecls.maxWidth ?? stageDecls['max-width']).toBe('none');
     expect(getRuleDecls(baseCss, '.story-cover-stage > .story-figure-stage').position).toBe('absolute');
+  });
+
+  it('positions full-bleed caption overlay below the top tags row on desktop and mobile', () => {
+    const data = createFictionalSampleYearbook();
+    data.storyOverrides = [
+      { sceneId: 'cover', text: '封面本人改写文案' },
+      { sceneId: 'night', text: '那晚本人改写文案' },
+    ];
+    const sections = getSections(renderStory(data));
+
+    for (const index of [0, 3]) {
+      const section = sections[index];
+      expect(section).toContain('story-edited-tag');
+      expect(section).toContain('本人改写');
+      const captionIdx = section.indexOf('story-visual-caption-overlay');
+      const innerIdx = section.indexOf('<div class="story-scene-inner">');
+      expect(captionIdx).toBeGreaterThan(0);
+      expect(captionIdx).toBeLessThan(innerIdx);
+    }
+
+    const baseOverlay = getRuleDecls(baseCss, '.story-visual-caption-overlay');
+    expect(baseOverlay.position).toBe('absolute');
+    expect(baseOverlay.bottom).toBe('auto');
+    for (const scope of [baseCss, getMediaScope(stylesCss, MOBILE_BREAKPOINT)]) {
+      const pad = paddingEdgesPx(getRuleDecls(scope, '.story-scene'));
+      const overlay = { ...baseOverlay, ...getRuleDecls(scope, '.story-visual-caption-overlay') };
+      expect(overlay.left).toBe('auto');
+      expect(pxValue(overlay.right)).toBe(pad.right);
+      expect(pxValue(overlay.top)).toBeGreaterThanOrEqual(pad.top + 28 + 8);
+    }
   });
 
   it('unifies picture source, single-column grid and mobile object-position media breakpoints at 760px', () => {

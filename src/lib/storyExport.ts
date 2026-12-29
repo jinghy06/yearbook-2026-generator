@@ -62,7 +62,7 @@ html, body { width: 100%; height: 100dvh; overflow: hidden; }
 .story-visual-caption { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-top: 10px; font-size: 12px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
 .story-visual-badge { flex-shrink: 0; display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: var(--green); border: 1px solid rgba(29, 78, 69, 0.5); background: rgba(250, 247, 240, 0.94); padding: 1px 6px; }
 .story-user-badge { flex-shrink: 0; display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: #FAF7F0; background: var(--green); padding: 1px 6px; }
-.story-visual-caption-overlay { position: absolute; top: 44px; right: 100px; bottom: auto; z-index: 3; margin: 0; padding: 6px 10px; max-width: min(360px, calc(100% - 48px)); background: rgba(250, 247, 240, 0.93); color: #383C36; }
+.story-visual-caption-overlay { position: absolute; top: 112px; right: 100px; bottom: auto; left: auto; z-index: 3; margin: 0; padding: 6px 10px; max-width: min(360px, calc(100% - 140px)); background: rgba(250, 247, 240, 0.93); color: #383C36; }
 .story-layout-grid { flex: 1; min-height: 0; width: 100%; display: grid; align-items: center; gap: 32px; margin: 12px 0; }
 .story-layout-cover-fullbleed, .story-layout-night-immersive { background: #111815; }
 .story-layout-grid-cover-fullbleed, .story-layout-grid-night-immersive { display: flex; flex-direction: column; justify-content: flex-end; position: static; margin: 0; }
@@ -174,7 +174,7 @@ html, body { width: 100%; height: 100dvh; overflow: hidden; }
 .story-layout-cover-fullbleed .story-scene-body, .story-layout-night-immersive .story-scene-body { padding-bottom: 10px; max-width: 100%; }
 .story-layout-cover-fullbleed .story-scene-body .story-headline, .story-layout-night-immersive .story-scene-body .story-headline { font-size: clamp(29px, 8.6vw, 38px); }
 .story-scene .story-cover-stage { display: block; position: absolute; inset: 0; width: 100%; max-width: none; height: auto; }
-.story-visual-caption-overlay { top: 44px; right: 10px; max-width: calc(100% - 40px); padding: 4px 8px; }
+.story-visual-caption-overlay { top: 114px; right: 14px; left: auto; max-width: min(280px, calc(100% - 48px)); padding: 4px 8px; }
 .story-layout-grid-hero-ticket .story-scene-body, .story-layout-grid-triptych-collage .story-scene-body, .story-layout-grid-before-after .story-scene-body { display: block; }
 .story-layout-grid-hero-ticket .story-scene-body .story-headline, .story-layout-grid-triptych-collage .story-scene-body .story-headline, .story-layout-grid-before-after .story-scene-body .story-headline { margin-bottom: 8px; }
 .story-layout-grid-hero-ticket .story-scene-body .story-supplement, .story-layout-grid-triptych-collage .story-scene-body .story-supplement, .story-layout-grid-before-after .story-scene-body .story-supplement { border-left: 0; padding-left: 0; }

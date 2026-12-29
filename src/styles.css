@@ -878,13 +878,14 @@ dialog.confirm-dialog h2 { font-size: 24px; margin-bottom: 12px; }
 }
 .story-visual-caption-overlay {
   position: absolute;
-  top: 78px;
+  top: 112px;
   right: 100px;
   bottom: auto;
+  left: auto;
   z-index: 3;
   margin: 0;
   padding: 6px 10px;
-  max-width: min(360px, calc(100% - 48px));
+  max-width: min(360px, calc(100% - 140px));
   background: rgba(250, 247, 240, 0.93);
   color: #383C36;
 }
@@ -1047,7 +1048,7 @@ dialog.confirm-dialog h2 { font-size: 24px; margin-bottom: 12px; }
   .story-layout-cover-fullbleed .story-scene-body, .story-layout-night-immersive .story-scene-body { padding-bottom: 10px; max-width: 100%; }
   .story-layout-cover-fullbleed .story-scene-body .story-headline, .story-layout-night-immersive .story-scene-body .story-headline { font-size: clamp(29px, 8.6vw, 38px); }
   .story-scene .story-cover-stage { display: block; position: absolute; inset: 0; width: 100%; max-width: none; height: auto; }
-  .story-visual-caption-overlay { top: 58px; right: 10px; max-width: calc(100% - 40px); padding: 4px 8px; }
+  .story-visual-caption-overlay { top: 114px; right: 14px; left: auto; max-width: min(280px, calc(100% - 48px)); padding: 4px 8px; }
 
   .story-layout-grid-hero-ticket .story-scene-body,
   .story-layout-grid-triptych-collage .story-scene-body,

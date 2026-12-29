@@ -686,6 +686,47 @@ describe('renderStoryHtml standalone editorial HTML', () => {
     expect(textContent(publicRoot)).toContain('本页展示虚构演示数据，非真实个人事实。');
   });
 
+  it('keeps full-bleed caption overlay clear of top-right demo/rewrite tags on desktop and mobile', () => {
+    const data = createFictionalSampleYearbook();
+    data.storyOverrides = [
+      { sceneId: 'cover', text: '封面本人改写文案' },
+      { sceneId: 'night', text: '那晚本人改写文案' },
+    ];
+    const html = renderStoryHtml({ data, audience: 'self' });
+    const root = parseHtmlDocument(html);
+    const css = textContent(descendants(root, (el) => el.tag === 'style')[0]);
+
+    for (const section of getSectionsFromTree(root).filter((el) => hasClass(el, 'story-layout-cover-fullbleed') || hasClass(el, 'story-layout-night-immersive'))) {
+      expect(byClass(section, 'demo-badge').length).toBeGreaterThan(0);
+      expect(byClass(section, 'story-edited-tag').length).toBeGreaterThan(0);
+      expect(byClass(section, 'story-visual-caption-overlay')).toHaveLength(1);
+    }
+
+    const paddingEdges = (decls: Record<string, string>) => {
+      const parts = (decls.padding ?? '').trim().split(/\s+/).filter(Boolean);
+      const toPx = (raw: string | undefined) => {
+        const m = raw?.match(/^(\d+(?:\.\d+)?)px$/);
+        expect(m, `expected px padding in ${raw}`).not.toBeNull();
+        return Number(m?.[1] ?? 0);
+      };
+      return {
+        top: toPx(decls['padding-top'] ?? parts[0]),
+        right: toPx(decls['padding-right'] ?? (parts.length >= 2 ? parts[1] : parts[0])),
+      };
+    };
+
+    const baseOverlay = getRuleDecls(getBaseScope(css), '.story-visual-caption-overlay');
+    expect(baseOverlay.position).toBe('absolute');
+    expect(baseOverlay.bottom).toBe('auto');
+    for (const scope of [getBaseScope(css), getMediaScope(css, '(max-width: 760px)')]) {
+      const pad = paddingEdges(getRuleDecls(scope, '.story-scene'));
+      const overlay = { ...baseOverlay, ...getRuleDecls(scope, '.story-visual-caption-overlay') };
+      expect(overlay.left).toBe('auto');
+      expect(Number(overlay.right.replace('px', ''))).toBe(pad.right);
+      expect(Number(overlay.top.replace('px', ''))).toBeGreaterThanOrEqual(pad.top + 28 + 8);
+    }
+  });
+
   it('keeps the single self-contained HTML within a bounded size budget', () => {
     const html = renderStoryHtml({ data: createFictionalSampleYearbook(), audience: 'self' });
     const bytes = new TextEncoder().encode(html).byteLength;
