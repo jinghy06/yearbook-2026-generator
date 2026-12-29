@@ -11,6 +11,7 @@ import {
   STORY_LAYOUT_BY_SCENE_KEY,
   StoryEditorialVisuals,
   isDarkStoryLayout,
+  isFullBleedStoryLayout,
 } from './storyEditorial';
 import {
   STORY_PHOTO_SLOTS,
@@ -287,6 +288,15 @@ export default function StoryView({
           const isEditing = editingId === scene.id;
           const isOverridden = overriddenIds.has(scene.id);
           const layout = STORY_LAYOUT_BY_SCENE_KEY[scene.id];
+          const isFullBleed = isFullBleedStoryLayout(layout);
+          const visuals = (
+            <StoryEditorialVisuals
+              scene={scene}
+              previousScenes={scenes}
+              year={data.year}
+              isDemo={data.isFictionalDemo}
+            />
+          );
           return (
             <section
               key={scene.id}
@@ -298,6 +308,7 @@ export default function StoryView({
               aria-labelledby={`story-heading-${scene.id}`}
               tabIndex={-1}
             >
+              {isFullBleed ? visuals : null}
               <div className="story-scene-inner">
                 <div className="story-scene-top">
                   <span className="story-scene-kicker">{scene.title}</span>
@@ -305,12 +316,7 @@ export default function StoryView({
                 </div>
 
                 <div className={`story-layout-grid story-layout-grid-${layout}`}>
-                  <StoryEditorialVisuals
-                    scene={scene}
-                    previousScenes={scenes}
-                    year={data.year}
-                    isDemo={data.isFictionalDemo}
-                  />
+                  {isFullBleed ? null : visuals}
                   <div className="story-scene-body">
                     <HeadingTag id={`story-heading-${scene.id}`} className="story-headline">
                       <span className="sr-only">第 {scene.number} 屏 / 12 · {scene.title}：</span>

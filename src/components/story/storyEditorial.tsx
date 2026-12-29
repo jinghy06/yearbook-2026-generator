@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { getStoryVisual, type StoryVisual } from '../../lib/storyVisuals';
 import type { StoryPhoto, StoryScene, StorySceneKey } from '../../types/yearbook';
 import { StoryMotif } from './storyMotifs';
@@ -35,8 +35,12 @@ export const STORY_LAYOUT_BY_SCENE_KEY: Readonly<Record<StorySceneKey, StoryEdit
   signature: 'memory-wall',
 };
 
-export function isDarkStoryLayout(layout: StoryEditorialLayout): boolean {
+export function isFullBleedStoryLayout(layout: StoryEditorialLayout): boolean {
   return layout === 'cover-fullbleed' || layout === 'night-immersive';
+}
+
+export function isDarkStoryLayout(layout: StoryEditorialLayout): boolean {
+  return isFullBleedStoryLayout(layout);
 }
 
 export function resolveStoryAssetUrl(src: string, baseUrl = import.meta.env.BASE_URL): string {
@@ -76,7 +80,7 @@ export function LocalVisualPicture({
     : objectPositionStyle(visual.layout.objectPosition, visual.layout.mobileObjectPosition);
   return (
     <picture className={className ? `story-picture ${className}` : 'story-picture'}>
-      <source media="(max-width: 719px)" srcSet={resolveStoryAssetUrl(visual.mobile.src)} />
+      <source media="(max-width: 760px)" srcSet={resolveStoryAssetUrl(visual.mobile.src)} />
       <img
         className="story-visual-img"
         src={resolveStoryAssetUrl(visual.desktop.src)}
@@ -123,6 +127,7 @@ interface MainVisualFigureProps {
   className?: string;
   captionClassName?: string;
   showCaptionText?: boolean;
+  overlay?: ReactNode;
 }
 
 function MainVisualFigure({
@@ -134,15 +139,19 @@ function MainVisualFigure({
   className = '',
   captionClassName = '',
   showCaptionText = true,
+  overlay,
 }: MainVisualFigureProps) {
   const classes = ['story-photo-figure', 'story-visual-figure', className].filter(Boolean).join(' ');
   return (
     <figure className={classes}>
-      {userPhoto ? (
-        <UserPhotoImage photo={userPhoto} sceneTitle={scene.title} isFirst={isFirst} />
-      ) : (
-        <LocalVisualPicture visual={visual} isFirst={isFirst} />
-      )}
+      <div className="story-figure-stage">
+        {userPhoto ? (
+          <UserPhotoImage photo={userPhoto} sceneTitle={scene.title} isFirst={isFirst} />
+        ) : (
+          <LocalVisualPicture visual={visual} isFirst={isFirst} />
+        )}
+        {overlay}
+      </div>
       <figcaption className={['story-visual-caption', captionClassName].filter(Boolean).join(' ')}>
         {userPhoto ? (
           <>
@@ -232,15 +241,17 @@ export function StoryEditorialVisuals({ scene, previousScenes, year, isDemo }: S
       );
     case 'hero-ticket':
       return (
-        <div className="story-ticket-wrap">
-          <MainVisualFigure {...figProps} />
-          <aside className="story-ticket-stub" aria-label={`${scene.title}票根`}>
-            <span className="story-ticket-label">票根 · {year}</span>
-            <strong className="story-ticket-number">{scene.indexLabel}</strong>
-            <span className="story-ticket-title">{scene.title}</span>
-            <span className="story-ticket-bars" aria-hidden="true" />
-          </aside>
-        </div>
+        <MainVisualFigure
+          {...figProps}
+          overlay={(
+            <aside className="story-ticket-stub" aria-label={`${scene.title}票根`}>
+              <span className="story-ticket-label">票根 · {year}</span>
+              <strong className="story-ticket-number">{scene.indexLabel}</strong>
+              <span className="story-ticket-title">{scene.title}</span>
+              <span className="story-ticket-bars" aria-hidden="true" />
+            </aside>
+          )}
+        />
       );
     case 'triptych-collage':
       return (
