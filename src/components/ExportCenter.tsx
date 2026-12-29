@@ -13,7 +13,6 @@ import {
   SHARE_CARD_HEIGHT,
   SHARE_CARD_WIDTH,
 } from '../lib/shareCard';
-import { renderStoryHtml } from '../lib/storyExport';
 import { PRIVACY_OPTIONS, type StudioAction } from '../hooks/studioState';
 import type { PrivacyLevel, StoryCard, YearbookData } from '../types/yearbook';
 import { PrivacyBadge, StatusBadge } from './common';
@@ -47,6 +46,8 @@ export default function ExportCenter({
   const [notice, setNotice] = useState('');
   const [pngError, setPngError] = useState('');
   const [exportingPng, setExportingPng] = useState(false);
+  const [exportingStory, setExportingStory] = useState(false);
+  const [storyExportError, setStoryExportError] = useState('');
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const pngCard = audienceCards.find((card) => card.id === pngCardId) ?? audienceCards[0];
@@ -82,10 +83,19 @@ export default function ExportCenter({
     setNotice(`独立 HTML 已生成下载（${audienceCards.length} 张卡，完全离线自包含）。`);
   };
 
-  const exportStoryHtml = () => {
-    const html = renderStoryHtml({ data, audience });
-    downloadTextFile(`${data.year}-story-12screens-${audience}.html`, html, 'text/html');
-    setNotice(`12 屏故事 HTML 已生成下载（固定 12 屏，受众：${AUDIENCE_LABEL[audience]}，完全离线自包含）。`);
+  const exportStoryHtml = async () => {
+    setStoryExportError('');
+    setExportingStory(true);
+    try {
+      const { renderStoryHtml } = await import('../lib/storyExport');
+      const html = renderStoryHtml({ data, audience });
+      downloadTextFile(`${data.year}-story-12screens-${audience}.html`, html, 'text/html');
+      setNotice(`12 屏故事 HTML 已生成下载（固定 12 屏，受众：${AUDIENCE_LABEL[audience]}，完全离线自包含）。`);
+    } catch (err) {
+      setStoryExportError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setExportingStory(false);
+    }
   };
 
   const exportMarkdown = () => {
@@ -182,7 +192,12 @@ export default function ExportCenter({
             使用当前故事的固定 12 屏顺序生成单文件离线 H5，严格按上方所选受众重建：私享版含本人改写与照片，朋友版保留照片但替换本人改写，公开版剥离照片与改写。
           </p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={exportStoryHtml}>导出 12 屏故事 HTML</button>
+        <div>
+          <button type="button" className="btn btn-primary" aria-label="导出 12 屏故事 HTML" disabled={exportingStory} aria-busy={exportingStory} onClick={exportStoryHtml}>
+            {exportingStory ? '正在生成故事…' : '导出 12 屏故事 HTML'}
+          </button>
+          {storyExportError ? <p className="field-error" role="alert">{storyExportError}</p> : null}
+        </div>
       </section>
 
       <div className="export-buttons-grid">

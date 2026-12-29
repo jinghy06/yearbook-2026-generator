@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
 import { buildStoryScenes } from '../../lib/story';
-import { renderStoryHtml } from '../../lib/storyExport';
 import { downloadTextFile } from '../../lib/export';
 import type { StudioAction, StudioSection } from '../../hooks/studioState';
 import { useStoryScroll } from '../../hooks/useStoryScroll';
@@ -61,6 +60,8 @@ export default function StoryView({
   const [photoError, setPhotoError] = useState('');
   const [editingId, setEditingId] = useState<StorySceneKey | null>(null);
   const [localNotice, setLocalNotice] = useState('');
+  const [storyExporting, setStoryExporting] = useState(false);
+  const [storyExportError, setStoryExportError] = useState('');
   const editButtonRefs = useRef<Partial<Record<StorySceneKey, HTMLButtonElement | null>>>({});
 
   const currentScene = scenes[currentIndex] ?? scenes[0];
@@ -68,10 +69,19 @@ export default function StoryView({
   const visibleNotice = localNotice || notice;
   const overriddenIds = new Set((data.storyOverrides ?? []).filter((o) => o.text.trim()).map((o) => o.sceneId));
 
-  const handleExportStory = () => {
-    const html = renderStoryHtml({ data, audience: 'self' });
-    downloadTextFile(`${data.year}-story-12screens-self.html`, html, 'text/html');
-    setLocalNotice('12 屏故事 HTML 已生成并下载，断网双击即可打开。');
+  const handleExportStory = async () => {
+    setStoryExportError('');
+    setStoryExporting(true);
+    try {
+      const { renderStoryHtml } = await import('../../lib/storyExport');
+      const html = renderStoryHtml({ data, audience: 'self' });
+      downloadTextFile(`${data.year}-story-12screens-self.html`, html, 'text/html');
+      setLocalNotice('12 屏故事 HTML 已生成并下载，断网双击即可打开。');
+    } catch (err) {
+      setStoryExportError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setStoryExporting(false);
+    }
   };
 
   const handlePhotoChange = async (sceneId: StorySceneKey, input: HTMLInputElement) => {
@@ -127,7 +137,7 @@ export default function StoryView({
           >
             照片 {photoCount}/3
           </button>
-          <button type="button" className="story-top-link" onClick={handleExportStory}>
+          <button type="button" className="story-top-link" aria-label="下载故事 HTML" disabled={storyExporting} aria-busy={storyExporting} onClick={handleExportStory}>
             <span className="label-wide">下载故事 HTML</span>
             <span className="label-narrow">下载 HTML</span>
           </button>
@@ -231,6 +241,7 @@ export default function StoryView({
         </div>
       ) : null}
       {visibleNotice ? <div className="story-notice-strip" role="status">{visibleNotice}</div> : null}
+      {storyExportError ? <div className="alert-box alert-error story-alert" role="alert">故事 HTML 导出失败：{storyExportError}</div> : null}
 
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         第 {currentIndex + 1} 屏，共 12 屏：{currentScene.title}

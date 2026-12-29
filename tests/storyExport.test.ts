@@ -607,9 +607,10 @@ describe('renderStoryHtml standalone editorial HTML', () => {
     const css = textContent(styleEl);
     expect(css).not.toContain('719px');
     expect(css).not.toContain('@import');
-    expect(css).not.toContain('overflow: hidden');
 
     const baseCss = getBaseScope(css);
+    expect(getRuleDecls(baseCss, '.story-scene').overflow ?? '').not.toBe('hidden');
+    expect(getRuleDecls(baseCss, '.story-picture').overflow ?? '').not.toBe('hidden');
     expect(getRuleDecls(baseCss, '.story-scene').position).toBe('relative');
     expect(getRuleDecls(baseCss, '.story-cover-stage').position).toBe('absolute');
     expect(getRuleDecls(baseCss, '.story-cover-stage > .story-figure-stage').position).toBe('absolute');
@@ -634,6 +635,55 @@ describe('renderStoryHtml standalone editorial HTML', () => {
         expect(source.attrs.media).toBe('(max-width: 760px)');
       }
     }
+  });
+
+  it('keeps outer document flow at exactly one viewport with 12 main scroll sections and a non-flow demo notice', () => {
+    const data = createFictionalSampleYearbook();
+    data.demoNotice = 'CUSTOM_SELF_DEMO_NOTICE';
+    const html = renderStoryHtml({ data, audience: 'self' });
+    const root = parseHtmlDocument(html);
+    const body = descendants(root, (el) => el.tag === 'body')[0];
+    const main = descendants(body, (el) => el.tag === 'main')[0];
+
+    expect(main.attrs.class?.split(/\s+/)).toContain('story-scroll');
+    const mainElementChildren = elementChildren(main);
+    expect(mainElementChildren).toHaveLength(12);
+    expect(mainElementChildren.every((el) => el.tag === 'section' && hasClass(el, 'story-scene'))).toBe(true);
+    expect(body.children.filter((n) => n.kind === 'text' && n.value.trim()).length).toBe(0);
+
+    const bodyElements = elementChildren(body);
+    expect(bodyElements.filter((el) => el.tag === 'main')).toHaveLength(1);
+    const notices = descendants(body, (el) => hasClass(el, 'demo-notice'));
+    expect(notices).toHaveLength(1);
+    expect(textContent(notices[0])).toContain('CUSTOM_SELF_DEMO_NOTICE');
+    expect(notices[0].attrs['aria-label']).toBeTruthy();
+
+    const css = textContent(descendants(root, (el) => el.tag === 'style')[0]);
+    const baseCss = getBaseScope(css);
+    const outerRule = getRuleDecls(baseCss, 'html, body');
+    expect(outerRule.height).toBe('100dvh');
+    expect(outerRule.overflow).toBe('hidden');
+    const scrollRule = getRuleDecls(baseCss, '.story-scroll');
+    expect(scrollRule.position).toBe('relative');
+    expect(scrollRule.height).toBe('100dvh');
+    expect(scrollRule['overflow-y']).toBe('auto');
+    const noticeRule = getRuleDecls(baseCss, '.demo-notice');
+    expect(noticeRule.position).toBe('fixed');
+    expect(Number(noticeRule['z-index'])).toBeGreaterThanOrEqual(10);
+    expect(noticeRule.background).toBeTruthy();
+    expect(noticeRule.border).toBeTruthy();
+    expect(noticeRule.transform ?? '').toBe('');
+    for (const section of mainElementChildren) {
+      expect(textContent(section)).toContain('虚构演示');
+    }
+
+    const publicHtml = renderStoryHtml({ data, audience: 'public' });
+    expect(publicHtml).not.toContain('CUSTOM_SELF_DEMO_NOTICE');
+    const publicRoot = parseHtmlDocument(publicHtml);
+    const publicBody = descendants(publicRoot, (el) => el.tag === 'body')[0];
+    const publicMain = descendants(publicBody, (el) => el.tag === 'main')[0];
+    expect(elementChildren(publicMain)).toHaveLength(12);
+    expect(textContent(publicRoot)).toContain('本页展示虚构演示数据，非真实个人事实。');
   });
 
   it('keeps the single self-contained HTML within a bounded size budget', () => {
