@@ -8,6 +8,11 @@ import type { StoryScene, StorySceneKey, StoryPhoto, YearbookData } from '../../
 import { StoryMotif } from './storyMotifs';
 import { StoryOverrideEditor } from './StoryOverrideEditor';
 import {
+  STORY_LAYOUT_BY_SCENE_KEY,
+  StoryEditorialVisuals,
+  isDarkStoryLayout,
+} from './storyEditorial';
+import {
   STORY_PHOTO_SLOTS,
   getSlotPhotos,
   reencodeStoryPhoto,
@@ -177,7 +182,7 @@ export default function StoryView({
                   ) : (
                     <div className="story-photo-empty" aria-hidden="true">
                       <StoryMotif sceneKey={slot.sceneId} />
-                      <span>未选照片时用手绘小图形</span>
+                      <span>未选照片时显示示例配图或意象图</span>
                     </div>
                   )}
                   <div className="field-group">
@@ -281,12 +286,13 @@ export default function StoryView({
           const HeadingTag = scene.number === 1 ? 'h1' : 'h2';
           const isEditing = editingId === scene.id;
           const isOverridden = overriddenIds.has(scene.id);
+          const layout = STORY_LAYOUT_BY_SCENE_KEY[scene.id];
           return (
             <section
               key={scene.id}
               id={`story-scene-${scene.indexLabel}`}
               ref={(el) => { sectionRefs.current[index] = el; }}
-              className={`story-scene story-tone-${index % 4} ${currentIndex === index ? 'is-current' : ''}`}
+              className={`story-scene story-layout-${layout} ${isDarkStoryLayout(layout) ? 'story-scene-dark' : ''} ${currentIndex === index ? 'is-current' : ''}`}
               data-story-position={index}
               data-scene-key={scene.id}
               aria-labelledby={`story-heading-${scene.id}`}
@@ -298,26 +304,20 @@ export default function StoryView({
                   {isOverridden ? <span className="story-edited-tag">本人改写</span> : null}
                 </div>
 
-                <div className="story-scene-body">
-                  <div className="story-motif-wrap">
-                    <StoryMotif sceneKey={scene.id} />
+                <div className={`story-layout-grid story-layout-grid-${layout}`}>
+                  <StoryEditorialVisuals
+                    scene={scene}
+                    previousScenes={scenes}
+                    year={data.year}
+                    isDemo={data.isFictionalDemo}
+                  />
+                  <div className="story-scene-body">
+                    <HeadingTag id={`story-heading-${scene.id}`} className="story-headline">
+                      <span className="sr-only">第 {scene.number} 屏 / 12 · {scene.title}：</span>
+                      {scene.headline}
+                    </HeadingTag>
+                    {supplement ? <p className="story-supplement">{supplement}</p> : null}
                   </div>
-                  <HeadingTag id={`story-heading-${scene.id}`} className="story-headline">
-                    <span className="sr-only">第 {scene.number} 屏 / 12 · {scene.title}：</span>
-                    {scene.headline}
-                  </HeadingTag>
-                  {supplement ? <p className="story-supplement">{supplement}</p> : null}
-
-                  {scene.photos[0] ? (
-                    <figure className="story-photo-figure">
-                      <img
-                        src={scene.photos[0].src}
-                        alt={scene.photos[0].caption || `${scene.title} · 本人本地照片`}
-                        decoding="async"
-                      />
-                      {scene.photos[0].caption ? <figcaption>{scene.photos[0].caption}</figcaption> : null}
-                    </figure>
-                  ) : null}
                 </div>
 
                 <div className={`story-scene-bottom ${scene.number === 1 ? '' : 'story-scene-bottom-actions-only'}`}>
