@@ -1,8 +1,18 @@
 #!/usr/bin/env python3
 """Download free Pexels photos (Pexels License) and export responsive local WebP crops.
 
-Original JPEGs are cached outside version control (default: .asset-cache/originals) and are
-never committed. Requires network access to images.pexels.com on first run.
+Original 2400px-wide JPEGs are cached in .asset-cache/originals/ (ignored by git via
+.asset-cache/ and never committed). Only missing originals are downloaded from
+images.pexels.com (first run needs network access; later runs reuse the cache and work
+offline). Original source JPEGs are never modified.
+
+Requirements: Python >= 3.10, Pillow >= 9.1 (uses Image.Resampling.LANCZOS, WebP support).
+Reference environment: Python 3.10.6, Pillow 12.0.0.
+
+After regenerating WebP crops, stdout prints a JSON manifest (UTF-8, LF newlines) with
+file/src/width/height/bytes for each variant. WebP byte counts can shift across
+Pillow/libwebp versions, so update those fields in src/lib/storyVisuals.ts to match,
+then rerun scripts/generate-story-inline-visuals.py to refresh inline offline bundles.
 """
 
 import json
@@ -121,4 +131,6 @@ def main():
 
 
 if __name__ == '__main__':
+    import sys
+    sys.stdout.reconfigure(encoding='utf-8', newline='\n')
     main()

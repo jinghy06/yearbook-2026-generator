@@ -1,7 +1,23 @@
 """Build compact offline WebP data-URI variants for renderStoryHtml.
 
-Requires Pillow. Run from anywhere:
+Reads the 12 scenes' desktop/mobile WebP files from public/story-visuals/ (paths
+resolved from src/lib/storyVisuals.ts) and writes src/lib/storyInlineVisuals.ts.
+renderStoryHtml embeds these base64 WebP data URIs so exported story HTML works
+offline under CSP img-src data:. The paper texture is not part of this bundle.
+
+Run prerequisites:
+    1. Generate public/story-visuals/*.webp first via scripts/generate-story-art.py
+       (offline) and scripts/process-story-photos.py (downloads Pexels photos).
+    2. Python >= 3.10 (Path.write_text newline parameter), Pillow >= 9.1
+       (uses Image.Resampling.LANCZOS) built with WebP support.
+
+Run from the repo root (or any cwd; paths are resolved from this file):
     python scripts/generate-story-inline-visuals.py
+
+Output stability: writes UTF-8 with explicit LF newlines on every OS. Pixel layout
+is deterministic for a fixed Pillow/libwebp build, but WebP encoder output bytes
+(and therefore base64 strings and byte counts) can vary slightly across Pillow or
+libwebp versions. Reference run: Python 3.10.6, Pillow 12.0.0 (numpy not needed).
 """
 from __future__ import annotations
 
@@ -94,7 +110,7 @@ def main() -> None:
         + '\n};\n'
     )
     target = ROOT / 'src/lib/storyInlineVisuals.ts'
-    target.write_text(output, encoding='utf-8')
+    target.write_text(output, encoding='utf-8', newline='\n')
     print(f'Wrote {target.relative_to(ROOT)} ({target.stat().st_size} bytes, raw WebP {total_raw} bytes)')
 
 

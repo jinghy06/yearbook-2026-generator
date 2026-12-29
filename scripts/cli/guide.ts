@@ -38,7 +38,7 @@ export function buildAgentGuide(): string {
 - \`import --type transactions\`：CSV 或 JSON 数组（或 \`{"transactions":[...]}\`），写入 \`transactions\`，按 \`id\` 去重。
 - \`import --type agent\`：CSV 或 JSON 数组（或 \`{"agentEvents":[...]}\`），写入 \`agentEvents\`，按 \`id\` 去重。
 - \`import --type commits\`：CSV 或 JSON 数组（或 \`{"gitCommits":[...]}\`），写入 \`gitCommits\`，按 \`sha\` 去重。
-- \`import --type project\`：JSON（数组、单个 Project 对象或 \`{"projects":[...]}\`），写入 \`projects\`，按 \`id\` 去重。必填字段：\`id, name, createdAt, evidenceIds\`；时间须带时区（如 \`2026-02-01T10:00:00+08:00\`），\`manualState\` 仅 \`hibernating\`/\`laid_down\`（须本人确认）。
+- \`import --type project\`：JSON（数组、单个 Project 对象或 \`{"projects":[...]}\`），写入 \`projects\` 项目档案数组，按 \`id\` 去重。**注意：它合并的是 \`projects\` 子集，不是浏览器导出的整份 \`YearbookData\` 项目备份 JSON**；整份备份恢复请用该 JSON 替换工作区 \`yearbook.json\` 文件后运行 \`validate\` 检查（或用网页界面导入）。必填字段：\`id, name, createdAt, evidenceIds\`；时间须带时区（如 \`2026-02-01T10:00:00+08:00\`），\`manualState\` 仅 \`hibernating\`/\`laid_down\`（须本人确认）。CLI \`import\` 不会拦截 \`isFictionalDemo: true\` 工作区，正式数据务必导入 \`init\` 新建的空白真实工作区（\`isFictionalDemo: false\`），不要把真实记录混进虚构演示。
 - 去重口径：同一文件内重复键保留首条；与工作区已有记录同键的记录跳过。JSON 返回 \`received\`、\`added\`、\`skippedDuplicates\`（= received - added）。
 - 失败原子性：任何一行/一条字段不合法（金额非正十进制、时间无时区、未知字段、\`null\` 出现在可选字段等）都会整批失败，退出码为 3，\`yearbook.json\` 保持不变。
 
@@ -47,8 +47,9 @@ ${formatSpecLines()}
 ### \`YearbookData\` 常用字段与覆盖/照片约束
 
 - 根字段：\`schemaVersion(=1), datasetId, year, title, timeZone(IANA), isFictionalDemo, createdAt, updatedAt, settings, sources, evidence, transactions, agentEvents, gitCommits, gitPullRequests, subscriptions, durableItems, projects, memories, links, cardOverrides\`，可选 \`storyPhotos, storyOverrides\`。
-- \`storyOverrides\`：\`[{ sceneId, text }]\`，最多 12 条、场景不可重复，仅在 \`self\`（私享版）受众渲染时生效；\`story set\` 改它，\`story reset\` 删除它。
-- \`storyPhotos\`：\`[{ id, src, sceneId?, caption? }]\`，**最多 3 张**（全工作区总数，不按场景各算 3 张）。12 个场景 \`sceneId\` 均可指定：\`${STORY_SCENE_KEYS.join('`, `')}\`。\`src\` 只接受 \`data:image/jpeg;base64,...\` 或 \`data:image/png;base64,...\`，禁止外链、SVG、本地绝对路径 URI。达到 3 张后再添加会以退出码 3（\`PHOTO_LIMIT\`）原子失败。
+- \`storyOverrides\`：\`[{ sceneId, text }]\`，最多 12 条、场景不可重复，仅在 \`self\`（私享版）受众渲染时生效；\`story set\` 改它（\`--text\` 去空白后不能为空，否则退出码 2；渲染时会压缩空白并截到 120 字，超长补 \`…\`），\`story reset\` 删除它。
+- \`storyPhotos\`：\`[{ id, src, sceneId?, caption? }]\`，**最多 3 张**（全工作区总数，不按场景各算 3 张）。12 个场景 \`sceneId\` 均可指定：\`${STORY_SCENE_KEYS.join('`, `')}\`（网页照片面板只提供 \`cover\`/\`footprint\`/\`memory\` 三个固定槽位，CLI \`photo add\` 支持全部 12 屏）。\`src\` 只接受 \`data:image/jpeg;base64,...\` 或 \`data:image/png;base64,...\`，禁止外链、SVG、本地绝对路径 URI。达到 3 张后再添加会以退出码 3（\`PHOTO_LIMIT\`）原子失败；更换需先从 \`yearbook.json\` 的 \`storyPhotos\` 移除旧项再加新图。\`photo add\` 用 Sharp 按 EXIF 方向旋转、剥离 EXIF 元数据、等比缩到最长边 ≤1600 后存 JPEG（质量 85）到 \`photos/\`，原图不动。
+- 图片主导默认视觉：12 屏各有一张本地默认视觉（9 张 Pexels 授权照片 + 3 幅 Pillow 原创程序艺术图，\`isAiGenerated\` 全为 \`false\`，无 AI 扩散模型图片）。虚构演示标「示例配图」、非演示标「意象图」，**都是情绪意象，不是用户本人实拍，也不代表用户真实经历**；某屏放了本人照片时主视觉优先用该屏第一张本人照片并显示「本人照片」徽标，示例说明图注不再挂在本人照片上。
 - 隐私规则：暗卡（\`isDarkCard=true\` 或 \`allowEvidenceLink=false\`）必须 \`visibility='self'\`；有 \`whoAlias\` 的记忆进入非 \`self\` 档位前须 \`bystanderConsent=true\`。\`storyPhotos\` 在 \`public\` 版不出现，\`caption\` 仅 \`self\` 版出现。
 
 ## 非交互 CLI 流程（所有命令支持 \`--json\`）
@@ -86,21 +87,28 @@ npm run yearbook -- render --format json --audience self --dir ./work/yearbook -
 npm run yearbook -- render --format png --audience self --dir ./work/yearbook --json
 npm run yearbook -- render --format a5 --audience trusted --dir ./work/yearbook --json
 
-# 8. 仅绑定 127.0.0.1 的本地预览（Ctrl+C 停止）
+# 8. 仅绑定 127.0.0.1 的本地预览（Ctrl+C 停止；--help 只打印帮助并立即退出）
+npm run yearbook -- serve --help
 npm run yearbook -- serve --dir ./work/yearbook --port 4173 --json
 \`\`\`
 
+路径解析规则：\`--file\` 相对路径先按当前终端 cwd 解析，找不到时再按 \`--dir\` 解析；\`--out\` 相对路径始终按当前终端 cwd 解析（不是相对 \`--dir\`）。文本类格式（\`html\`/\`markdown\`/\`json\`/\`a5\`）的 \`--out\` 若指向已存在的目录，会把默认文件名写进该目录；\`png\` 的 \`--out\` 必须是目录路径，且不能与 \`data/\`、\`photos/\` 或工作区根目录本身重叠。
+
+\`serve\` 只绑定本机回环 \`127.0.0.1\`（不监听局域网/公网地址）：\`/\`（及 \`/index.html\`、\`/story.html\`）每次请求实时渲染当前 \`yearbook.json\`（\`?audience=self|trusted|public\`，默认 \`self\`，非法值回退 \`self\`），\`/out/...\` 只提供 \`out/\` 内白名单扩展名的静态文件，不提供 \`yearbook.json\` 或 \`data/\`。它是前台长驻进程：\`--json\` 启动成功时先输出一行启动 JSON（含 \`host/port/url\`），随后保持运行直到 \`Ctrl+C\`（退出码 0）；\`serve --help\` 只输出帮助立即退出，不占用端口。
+
 ### 渲染依赖、JSON 输出与稳定退出码
 
-- \`render --format html\` 复用 12 屏 \`renderStoryHtml\`（离线自包含，无外链图片/字体/脚本）；\`markdown\` 复用 \`renderMarkdownExport\`；\`json\` 复用 \`exportProjectJson\`（完整项目备份，不按 audience 裁剪敏感字段，故只允许 \`--audience self\`，传 \`public\`/\`trusted\` 直接以退出码 2 \`JSON_AUDIENCE_RESTRICTED\` 拒绝，勿公开分享）。
-- \`render --format png\` 用 Playwright Chromium 生成 12 张 \`1080x1920\` PNG（默认写 \`<dir>/out/story-<audience>-png/01-cover.png\` … \`12-signature.png\`，\`--out\` 指定目录）。\`--format a5\` 生成 12 页 A5（148mm×210mm）PDF（\`--out\` 指定 \`.pdf\` 文件）。
-- PNG/A5 需要本机已安装 Playwright 和 Chromium。若缺失会明确报错（退出码 5），绝不静默跳过或用假图代替：
-  \`npm install\`（安装 sharp/playwright）并执行 \`npx playwright install chromium\`（Linux 系统依赖缺失时执行 \`npx playwright install-deps chromium\`）。
+- \`render --format html\` 复用图片主导 12 屏 \`renderStoryHtml\`（默认 \`out/<year>-story-<audience>.html\`；离线自包含单文件：12 屏默认视觉以压缩 WebP \`data:image/webp;base64,...\` 内联、本人照片以 JPEG/PNG data URI 内联，无 \`<script>\`，严格 CSP 只允许 \`data:\` 图片）。
+- \`render --format markdown\` 复用 \`renderMarkdownExport\`（默认 \`out/<year>-story-<audience>.md\`）：内容是**四幕 12 张卡片**按受众投影后的 Markdown 年结（不是 12 屏逐屏文本）。
+- \`render --format json\` 复用 \`exportProjectJson\`（默认 \`out/<year>-project.json\`）：完整未删减项目备份（含暗卡、全部记忆、隐藏卡覆盖、照片 base64、内部证据），**只允许 \`--audience self\`（默认）**，传 \`public\`/\`trusted\` 在写文件前直接以退出码 2 \`JSON_AUDIENCE_RESTRICTED\` 拒绝。注意浏览器界面的「导出项目 JSON」不做受众限制，CLI 这里额外收紧了。
+- \`render --format png\` 用 Playwright Chromium 对 12 屏逐屏截图生成 12 张 \`1080x1920\` PNG（默认写 \`<dir>/out/story-<audience>-png/01-cover.png\` … \`12-signature.png\`，\`--out\` 指定目录）。\`--format a5\` 生成 **12 屏故事逐屏一页**的 12 页 A5（148mm×210mm）PDF（默认 \`out/<year>-story-<audience>-A5.pdf\`，\`--out\` 指定 \`.pdf\` 文件；不同于网页工作台的四幕卡 A5 打印小册）。这两种格式的打印/截图 CSS 会隐藏底部 \`.demo-notice\` 声明段落，但场景图注上的「示例配图」徽标仍保留。
+- PNG/A5 需要本机已安装 Playwright 和 Chromium。若缺失会明确报错（退出码 5，\`PLAYWRIGHT_UNAVAILABLE\`），绝不静默跳过或用假图代替：
+  \`npm install\`（安装 sharp/playwright）并执行 \`npx playwright install chromium\`（Linux 系统依赖缺失时执行 \`npx playwright install-deps chromium\`）。\`photo add\` 缺 Sharp 时同样报退出码 5（\`SHARP_UNAVAILABLE\`）。
 - \`--json\` 模式：stdout 只输出一个 JSON 文档（错误时也是 \`{"ok":false,"command":"...","error":{"code","message","issues?"}}\`，退出码非 0），适合直接 \`JSON.parse\`。项目根目录 \`.npmrc\` 已设 \`loglevel=silent\`，所以 \`npm run yearbook -- ... --json\` 不会混入 npm banner。
 - 稳定退出码：
   - \`0\`：成功（\`init\` 遇到已有 \`yearbook.json\` 也返回 0 且 \`created:false\`）
   - \`1\`：一般执行失败（如找不到 \`yearbook.json\`、找不到输入文件、端口占用、IO 错误）
-  - \`2\`：参数/用法错误（缺必填 flag、未知 flag、非法 scene/format/type/audience/port、\`--out\` 指向受保护源文件）
+  - \`2\`：参数/用法错误（缺必填 flag、未知 flag、非法 scene/format/type/audience/port、\`--out\` 指向受保护源文件或目录、\`render --format json\` 指定了非 \`self\` 受众即 \`JSON_AUDIENCE_RESTRICTED\`）
   - \`3\`：数据导入或数据约束失败（CSV/JSON 解析或 schema 失败且原子未写入、工作区 JSON 不合法、照片超过 3 张）
   - \`4\`：\`validate\` 检查未通过（\`ok:false, valid:false\`，详情见 \`issues\` 与 \`checks\`）
   - \`5\`：渲染依赖缺失（未安装 Playwright/Sharp 或缺少 Chromium/系统库）

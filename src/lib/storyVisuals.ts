@@ -395,7 +395,7 @@ export const STORY_VISUAL_TEXTURES: readonly StoryVisualTexture[] = Object.freez
     isExample: true,
     credit: Object.freeze({
       ...ORIGINAL_CREDIT,
-      label: '原创生成纸纹背景 · 可平铺',
+      label: '原创生成纸纹背景',
     }),
   }),
 ]);

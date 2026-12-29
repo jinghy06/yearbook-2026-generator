@@ -11,7 +11,7 @@
 5. **物品与复议**：`durableItems` 的买入/修补/退货/转手节点及备注，退款对应关系 `refundOf`，本人勾选的四选判词 `reviewVerdict`（真浪费/买了安心/交了学费/说不清）。
 6. **Agent 委托与翻车救场**：人类轮次（剔除 tool_result、system_reminder、sidechain）、明确批准/拒绝 `decision`（不把 `permissionMode` 快照当批准）、工具成败 `outcome`、验证结果 `verificationPassed`、compact 次数。
 7. **代码、项目与去留**：按 `humanLogins/humanEmails/agentLogins/botLogins` 做归因；项目名、创建与活跃时间、`restartCount`、本人标记的 `manualState`（`hibernating`/`laid_down`）。
-8. **私人记忆、照片与短句改写**：`MonthlyMemory`（`month/dateText/datePrecision/text/sensory/visibility/bystanderConsent/skipped/isDarkCard/allowEvidenceLink/city`）、最多 3 张 `storyPhotos`、每屏一句 `storyOverrides`。
+8. **私人记忆、照片与短句改写**：`MonthlyMemory`（`month/dateText/datePrecision/text/sensory/visibility/bystanderConsent/skipped/isDarkCard/allowEvidenceLink/city`）、最多 3 张 `storyPhotos`、每屏一句 `storyOverrides`。图片主导的默认 12 屏已内置本地示例配图/意象图，不需要你提供图片补齐版面。
 
 ## 证据、null 与本人确认
 
@@ -21,6 +21,7 @@
   - `reviewVerdict`、项目 `manualState`（冬眠/放下）、跨源关联 `status='confirmed'`。
   - 记忆原文、`caption`、发布档位提升（`visibility`）及 `storyOverrides`（仅 `self` 私享版生效，必须是本人写的短句）。
   - `storyPhotos`：只收本人显式选择的本地照片，转成 `data:image/png;base64,...` 或 `data:image/jpeg;base64,...`，最多 3 张；禁止外链、SVG 或 Agent 生成的图片。
+  - 默认 12 屏视觉是 9 张 Pexels 授权示例照片 + 3 幅 Pillow 原创程序艺术图（均非 AI 扩散模型生成），只作情绪意象：虚构演示标「示例配图」，非演示标「意象图」，**不是本人实拍、不代表本人真实经历**。不要把它们或任何 AI 图冒充本人照片写入 `storyPhotos`；本人照片放入某屏后会替换该屏默认视觉并显示「本人照片」徽标。
 
 ## 隐私与禁止推断
 

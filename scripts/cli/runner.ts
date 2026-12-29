@@ -159,7 +159,7 @@ export function getServeHelpText(): string {
     '',
     '参数：',
     '  --dir <目录>   yearbook.json 所在工作区（默认当前目录）',
-    '  --port <端口>  监听端口 1–65535（开发/测试可用 0 由系统分配空闲端口，默认 4173）',
+    '  --port <端口>  监听端口 0–65535（默认 4173；0 由系统分配空闲端口）',
     '  --help, -h     显示本帮助并立即退出，不启动服务器',
     '  --json         启动成功后输出单行 JSON（含 url/port/host），或输出 help 的 JSON',
     '',
@@ -249,7 +249,21 @@ export async function executeCli(argv: string[], options: ExecuteOptions = {}): 
     const flags = parsed.flags;
 
     if (flags.help === true || command === 'help') {
-      const text = `yearbook CLI (Node >=20.19)\n命令：\n${Object.keys(COMMAND_FLAGS).map((c) => `  ${c}`).join('\n')}\n所有命令支持 --json 与 --dir。`;
+      const lines = [
+        'yearbook CLI (Node >=20.19.0；npm run yearbook -- <命令> [参数])',
+        '命令与必填/常用参数（--dir 默认当前目录）：',
+        '  init --year <1900-2200>',
+        '  agent-guide',
+        '  import --type transactions|agent|commits|project --file <路径>',
+        '  inspect',
+        '  story set --scene <sceneId> --text <短句>  |  story reset --scene <sceneId>',
+        '  photo add --scene <sceneId> --file <图片路径>（全工作区最多 3 张）',
+        '  validate（退出码 0/4）',
+        '  render --format html|markdown|json|png|a5 [--audience self|trusted|public] [--out <路径>]（json 仅允许 self）',
+        '  serve [--port 4173]（仅 127.0.0.1 长驻预览，Ctrl+C 停止；serve --help 立即退出）',
+        '所有命令支持 --json 与 --dir；退出码：0 成功，1 执行/IO，2 参数，3 数据，4 validate 未过，5 依赖缺失。',
+      ];
+      const text = lines.join('\n');
       return { exitCode: EXIT_CODES.OK, command: 'help', json: { ok: true, command: 'help', help: text }, human: text };
     }
 

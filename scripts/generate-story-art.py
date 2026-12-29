@@ -1,5 +1,24 @@
 #!/usr/bin/env python3
-"""Generate original Pillow/numpy story artworks and paper texture into public/story-visuals/."""
+"""Generate original Pillow/numpy story artworks and paper texture into public/story-visuals/.
+
+Pure procedural drawing (no image model, no network access, no third-party image input).
+Requirements: Python >= 3.10, Pillow >= 9.1 (uses Image.Resampling.LANCZOS, WebP support),
+numpy. Reference environment: Python 3.10.6, Pillow 12.0.0, numpy 2.2.6.
+
+Fixed random seeds are used for all 3 scene artworks (desktop/mobile) and the paper
+texture, so layouts repeat deterministically on the same Pillow/numpy/libwebp stack.
+WebP file bytes can still vary slightly across Pillow/libwebp versions; if you regenerate,
+sync the width/height/bytes fields in src/lib/storyVisuals.ts and rerun
+scripts/generate-story-inline-visuals.py.
+
+Paper texture note: mottle/fbm noise is Fourier-filtered periodic noise, so the tonal
+mottle repeats seamlessly at 1024x1024 borders, but fiber strokes are drawn on a flat
+overlay without wrapping across edges; a 2D tile grid can show faint fiber breaks at
+seams. The texture asset is registered in STORY_VISUAL_TEXTURES; the React UI and
+story HTML currently render solid paper colors (#F4F0E6 / #FAF7F0) rather than tiling it.
+
+Stdout manifest is UTF-8 JSON with LF newlines.
+"""
 
 import json
 import math
@@ -475,6 +494,7 @@ def gen_signature(w, h, seed, name):
 
 
 def gen_paper_texture(w, h, seed, name):
+    """Periodic tonal mottle; drawn fibers are not wrapped at edges (not guaranteed seamless for fibers)."""
     rng = np.random.default_rng(seed)
     tex = make_paper(w, h, PAPER, rng, strength=1.2, fibers=True)
     return save_webp(tex, name, quality=84)
@@ -500,4 +520,6 @@ def main():
 
 
 if __name__ == '__main__':
+    import sys
+    sys.stdout.reconfigure(encoding='utf-8', newline='\n')
     main()
