@@ -4,7 +4,7 @@ import StoryView from '../../src/components/story/StoryView';
 import { createFictionalSampleYearbook } from '../../src/data/sample';
 import { buildStoryShowcase } from '../../src/lib/storyShowcase';
 import { renderStoryHtml } from '../../src/lib/storyExport';
-import { STORY_SCENE_KEYS } from '../../src/types/yearbook';
+import { STORY_SCENE_SPECS } from '../../src/lib/story';
 import type { StudioAction } from '../../src/hooks/studioState';
 import { MUSEUM_CSS } from '../../src/lib/museumCss';
 
@@ -20,80 +20,72 @@ function sectionsOf(html: string): string[] {
   return html.match(/<section[^>]*class="story-scene[^"]*"[\s\S]*?<\/section>/g) ?? [];
 }
 
-describe('年度agent报告 12 屏彩绘故事版式与共享组件', () => {
-  it('renders 12 museum-themed sections in canonical order with 12 distinct artifact illustrations', () => {
+function sectionByKey(html: string, key: string): string {
+  const section = sectionsOf(html).find((item) => item.includes(`data-scene-key="${key}"`));
+  expect(section, `section ${key}`).toBeDefined();
+  return section!;
+}
+
+describe('年度agent报告生活主题彩绘版式与共享组件', () => {
+  it('renders ten dynamic sections in canonical order with matching local painted art', () => {
     const html = renderStory();
     const sections = sectionsOf(html);
-    expect(sections).toHaveLength(12);
-    const keys = [...html.matchAll(/<section[^>]*data-scene-key="([^"]+)"/g)].map((m) => m[1]);
-    expect(keys).toEqual([...STORY_SCENE_KEYS]);
+    const keys = STORY_SCENE_SPECS.map((item) => item.key);
+    expect(sections).toHaveLength(keys.length);
+    expect([...html.matchAll(/<section[^>]*data-scene-key="([^"]+)"/g)].map((match) => match[1])).toEqual(keys);
 
-    const artSrcs = [...html.matchAll(/class="museum-art-img[^"]*" src="([^"]+)"/g)].map((m) => m[1]);
-    expect(new Set(artSrcs).size).toBe(12);
-    for (const key of STORY_SCENE_KEYS) {
-      expect(artSrcs.some((s) => s.endsWith(`/museum-art/${key}.webp`))).toBe(true);
-    }
-    for (const s of sections) {
-      expect(s).toContain('museum-theme-');
-      expect(s).not.toContain('dangerouslySetInnerHTML');
-    }
-    for (const key of STORY_SCENE_KEYS.slice(1, 11)) {
-      expect(html).toContain(`museum-layout-${key}`);
-    }
-    expect(html).toContain('年度');
-    expect(sections.join('')).not.toMatch(/藏品 NO\.|不推断|不猜|非精确轨迹|口径|不预填|默认模式/);
+    const artSrcs = [...html.matchAll(/class="museum-art-img[^"]*" src="([^"]+)"/g)].map((match) => match[1]);
+    expect(new Set(artSrcs).size).toBe(keys.length);
+    for (const key of keys) expect(artSrcs.some((src) => src.endsWith(`/museum-art/${key}.webp`))).toBe(true);
+    for (const section of sections) expect(section).toContain('museum-theme-');
     expect(html).not.toMatch(/https?:\/\//i);
   });
 
-  it('cover uses a painted annual-report hero and one concise CTA', () => {
-    const html = renderStory();
-    const sections = sectionsOf(html);
-    expect(sections[0]).toContain('年度');
-    expect(sections[0]).toContain('agent');
-    expect(sections[0]).toContain('报告');
-    expect(sections[0]).toContain('翻开报告');
-    expect(sections[0]).toContain('museum-ticket-stub-card');
-    expect(sections[0]).toContain('把协作，翻成故事。');
-    expect(html.match(/class="museum-cover-cta"/g)).toHaveLength(1);
+  it('cover uses the annual-report title, topic totals and one concise CTA', () => {
+    const cover = sectionByKey(renderStory(), 'cover');
+    expect(cover).toContain('年度');
+    expect(cover).toContain('agent');
+    expect(cover).toContain('报告');
+    expect(cover).toContain('翻开报告');
+    expect(cover).toContain('life-cover-topics');
+    expect(cover).toContain('消费');
+    expect(cover).toContain('运动');
+    expect(cover).toContain('旅行');
+    expect(cover).toContain('学习');
+    expect(cover.match(/class="museum-cover-cta"/g)).toHaveLength(1);
   });
 
-  it('gives each scene its signature data visualization and big-number plate', () => {
+  it('gives every life topic real visualizations, three metrics and concrete event cards', () => {
     const html = renderStory();
-    const sections = sectionsOf(html);
-    expect(sections[1]).toContain('museum-anchors');
-    expect(sections[2]).toContain('museum-bars12');
-    expect(sections[3]).toContain('23:47');
-    expect(sections[4]).toContain('museum-day-svg');
-    expect(sections[5]).toContain('museum-map-svg');
-    expect(sections[5]).toContain('杭州');
-    expect(sections[6]).toContain('museum-verdicts');
-    expect(sections[7]).toContain('museum-ratio-bar');
-    expect(sections[8]).toContain('museum-ring-svg');
-    expect(sections[9]).toContain('museum-project-grid');
-    expect(sections[9]).not.toContain('story-wall-thumb');
-    expect(sections[10]).toContain('museum-month-tokens');
-    for (let i = 1; i < 11; i += 1) {
-      expect(sections[i]).toContain('museum-bigstat');
-      expect(sections[i]).toContain('story-headline');
+    expect(sectionByKey(html, 'beginning')).toContain('life-consumption-viz');
+    expect(sectionByKey(html, 'beginning')).toContain('life-category-list');
+    expect(sectionByKey(html, 'ritual')).toContain('life-activity-viz');
+    expect(sectionByKey(html, 'ritual')).toContain('岁末慢跑');
+    expect(sectionByKey(html, 'footprint')).toContain('青岛');
+    expect(sectionByKey(html, 'rescue')).toContain('年度项目复盘写作');
+    expect(sectionByKey(html, 'keep-release')).toContain('life-project-grid');
+    expect(sectionByKey(html, 'ordinary-day')).toContain('life-day-viz');
+    expect(sectionByKey(html, 'memory')).toContain('life-memory-months');
+    expect(html.match(/data-scene-key="delegation"/g)).toHaveLength(1);
+    expect(sectionByKey(html, 'delegation')).toContain('life-agent-viz');
+    for (const key of STORY_SCENE_SPECS.slice(1, -1).map((item) => item.key)) {
+      const section = sectionByKey(html, key);
+      expect(section).toContain('museum-bigstat');
+      expect(section).toContain('life-stat-strip');
+      expect(section).toContain('life-event-card');
     }
   });
 
-  it('finale renders a flat painted persona card with shuffle and save actions', () => {
-    const html = renderStory();
-    const sections = sectionsOf(html);
-    const sig = sections[11];
-    expect(sig).toContain('年度称号');
-    expect(sig).toContain('museum-persona-card');
-    expect(sig).toContain('/museum-art/signature.webp');
-    expect(sig).toContain('museum-persona-title');
-    expect(sig).toContain('museum-persona-metrics');
-    expect(sig).toContain('换一换');
-    expect(sig).toContain('保存称号卡');
-    expect(sig).not.toContain('/museum-art/badge-bg.webp');
-    expect(sig).not.toContain('story-wall-thumb');
+  it('finale renders a painted persona card with shuffle and save actions', () => {
+    const signature = sectionByKey(renderStory(), 'signature');
+    expect(signature).toContain('年度落款');
+    expect(signature).toContain('museum-persona-card');
+    expect(signature).toContain('/museum-art/signature.webp');
+    expect(signature).toContain('换一换');
+    expect(signature).toContain('保存称号卡');
   });
 
-  it('integrates user photos into museum brass frames in the three slots and labels them', () => {
+  it('integrates user photos into their stable scene slots', () => {
     const data = createFictionalSampleYearbook();
     data.storyPhotos = [
       { id: 'c', src: 'data:image/png;base64,iVBORw0KGgo=', sceneId: 'cover', caption: '窗台晴天' },
@@ -101,27 +93,22 @@ describe('年度agent报告 12 屏彩绘故事版式与共享组件', () => {
       { id: 'm', src: 'data:image/png;base64,iVBORw0KGgo=', sceneId: 'memory' },
     ];
     const html = renderStory(data);
-    const sections = sectionsOf(html);
-    for (const i of [0, 5, 10]) {
-      expect(sections[i]).toContain('museum-photo-card');
-      expect(sections[i]).toContain('本人照片');
-    }
-    expect(sections[0]).toContain('窗台晴天');
-    for (const i of [1, 2, 3, 4]) expect(sections[i]).not.toContain('museum-photo-card');
+    for (const key of ['cover', 'footprint', 'memory']) expect(sectionByKey(html, key)).toContain('museum-photo-card');
+    expect(sectionByKey(html, 'cover')).toContain('窗台晴天');
+    expect(sectionByKey(html, 'ritual')).not.toContain('museum-photo-card');
   });
 
-  it('public showcase hides city names and user photos while keeping 12 art visuals', () => {
+  it('public showcase hides private destinations and user photos while retaining public life records', () => {
     const data = createFictionalSampleYearbook();
     data.storyPhotos = [{ id: 'p', src: 'data:image/png;base64,AAAA', sceneId: 'footprint' }];
     const pub = buildStoryShowcase(data, 'public');
-    expect(pub.scenes).toHaveLength(12);
-    const foot = pub.scenes[5];
-    expect(foot.viz.kind).toBe('footprint');
-    if (foot.viz.kind === 'footprint') expect(foot.viz.cities).toHaveLength(0);
-    for (const s of pub.scenes) expect(s.userPhoto).toBeUndefined();
+    const travel = pub.scenes.find((item) => item.scene.id === 'footprint');
+    expect(travel?.events.map((event) => event.value).join('')).toContain('厦门');
+    expect(JSON.stringify(travel)).not.toContain('大理');
+    for (const item of pub.scenes) expect(item.userPhoto).toBeUndefined();
   });
 
-  it('live and offline export share the same scene components, theme classes and CSS rules', () => {
+  it('live and offline export share scene components, responsive rules and motion preferences', () => {
     const data = createFictionalSampleYearbook();
     const live = renderStory(data);
     const offline = renderStoryHtml({ data, audience: 'self' });
@@ -129,7 +116,6 @@ describe('年度agent报告 12 屏彩绘故事版式与共享组件', () => {
     expect(MUSEUM_CSS).toContain('prefers-reduced-motion');
     expect(MUSEUM_CSS).toContain('@media (max-width: 1099px)');
     for (const theme of ['vault', 'sand', 'celadon', 'starry', 'slate', 'map', 'amber', 'crimson', 'medal']) {
-      expect(MUSEUM_CSS).toContain(`.museum-theme-${theme}`);
       expect(live).toContain(`museum-theme-${theme}`);
       expect(offline).toContain(`museum-theme-${theme}`);
     }

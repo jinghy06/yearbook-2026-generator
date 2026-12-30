@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { PrivacyLevel, YearbookData } from '../../src/types/yearbook';
-import { STORY_SCENE_KEYS } from '../../src/types/yearbook';
 import { generateStoryCards } from '../../src/lib/cards';
+import { buildStoryScenes } from '../../src/lib/story';
 import { exportProjectJson, renderMarkdownExport } from '../../src/lib/export';
 import { renderStoryHtml } from '../../src/lib/storyExport';
 import type { Browser } from 'playwright';
@@ -228,14 +228,19 @@ export async function runRenderCommand(
 
     const produced: string[] = [];
     if (format === 'png') {
+      const expectedScenes = buildStoryScenes(data, audience);
       const scenes = page.locator('.story-scene');
-      if ((await scenes.count()) !== 12) {
-        throw new CliError(EXIT_CODES.FAILURE, 'RENDER_SCENE_COUNT', `预期 12 屏场景节点，实际 ${await scenes.count()} 个`);
+      const actualCount = await scenes.count();
+      if (actualCount !== expectedScenes.length) {
+        throw new CliError(
+          EXIT_CODES.FAILURE,
+          'RENDER_SCENE_COUNT',
+          `预期 ${expectedScenes.length} 屏场景节点，实际 ${actualCount} 个`,
+        );
       }
-      for (const key of STORY_SCENE_KEYS) {
-        const locator = page.locator(`[data-scene="${key}"]`);
-        const index = STORY_SCENE_KEYS.indexOf(key) + 1;
-        const numbered = `${String(index).padStart(2, '0')}-${key}.png`;
+      for (const scene of expectedScenes) {
+        const locator = page.locator(`[data-scene="${scene.id}"]`);
+        const numbered = `${scene.indexLabel}-${scene.id}.png`;
         const stageFile = join(stagingDir, numbered);
         await locator.screenshot({ path: stageFile, type: 'png', animations: 'disabled' });
         produced.push(numbered);

@@ -171,11 +171,11 @@ describe('story HTML export click paths lazy-load and await storyExport', () => 
     expect(mockControl.renderStoryHtml).toHaveBeenCalledTimes(1);
     expect(mockControl.renderStoryHtml).toHaveBeenCalledWith({ data, audience: 'self' });
     expect(mockControl.downloadTextFile).toHaveBeenCalledTimes(1);
-    expect(mockControl.downloadTextFile).toHaveBeenCalledWith(`${data.year}-story-12screens-self.html`, sentinel, 'text/html');
+    expect(mockControl.downloadTextFile).toHaveBeenCalledWith(`${data.year}-annual-report-self.html`, sentinel, 'text/html');
     const doneTree = harness.render(() => StoryView(props));
     expect(findButtonByAriaLabel(doneTree, '下载故事 HTML').props?.disabled).toBe(false);
     const notices = collectElements(doneTree, (el) => el.props?.className === 'story-notice-strip');
-    expect(notices.map((n) => nodeText(n.props?.children)).join('')).toContain('12 屏故事 HTML 已生成并下载');
+    expect(notices.map((n) => nodeText(n.props?.children)).join('')).toContain('10 页年度报告已生成并下载');
   });
 
   it('ExportCenter button click awaits dynamic import, renders for selected audience and downloads before success notice', async () => {
@@ -201,7 +201,7 @@ describe('story HTML export click paths lazy-load and await storyExport', () => 
     };
 
     const initialTree = harness.render(() => ExportCenter(props));
-    const button = findButtonByAriaLabel(initialTree, '导出 12 屏故事 HTML');
+    const button = findButtonByAriaLabel(initialTree, '导出年度报告 HTML');
     expect(button.props?.disabled).toBe(false);
     mockControl.renderStoryHtml.mockClear();
 
@@ -210,24 +210,24 @@ describe('story HTML export click paths lazy-load and await storyExport', () => 
     expect(mockControl.downloadTextFile).not.toHaveBeenCalled();
 
     const busyTree = harness.render(() => ExportCenter(props));
-    expect(findButtonByAriaLabel(busyTree, '导出 12 屏故事 HTML').props?.disabled).toBe(true);
+    expect(findButtonByAriaLabel(busyTree, '导出年度报告 HTML').props?.disabled).toBe(true);
 
     await clickPromise;
 
     expect(mockControl.renderStoryHtml).toHaveBeenCalledTimes(1);
     expect(mockControl.renderStoryHtml).toHaveBeenCalledWith({ data, audience });
     expect(mockControl.downloadTextFile).toHaveBeenCalledTimes(1);
-    expect(mockControl.downloadTextFile).toHaveBeenCalledWith(`${data.year}-story-12screens-${audience}.html`, sentinel, 'text/html');
+    expect(mockControl.downloadTextFile).toHaveBeenCalledWith(`${data.year}-annual-report-${audience}.html`, sentinel, 'text/html');
 
     const doneTree = harness.render(() => ExportCenter(props));
-    expect(findButtonByAriaLabel(doneTree, '导出 12 屏故事 HTML').props?.disabled).toBe(false);
+    expect(findButtonByAriaLabel(doneTree, '导出年度报告 HTML').props?.disabled).toBe(false);
     const status = collectElements(doneTree, (el) => el.props?.role === 'status').map((el) => nodeText(el.props?.children)).join(' ');
-    expect(status).toContain('12 屏故事 HTML 已生成下载');
+    expect(status).toContain('年度报告 HTML 已生成下载');
 
     mockControl.renderStoryHtml.mockImplementationOnce(() => {
       throw new Error('EXPORT_RENDER_FAILED');
     });
-    const retryButton = findButtonByAriaLabel(doneTree, '导出 12 屏故事 HTML');
+    const retryButton = findButtonByAriaLabel(doneTree, '导出年度报告 HTML');
     await (retryButton.props?.onClick as () => Promise<unknown>)();
     expect(mockControl.downloadTextFile).toHaveBeenCalledTimes(1);
     const errorTree = harness.render(() => ExportCenter(props));

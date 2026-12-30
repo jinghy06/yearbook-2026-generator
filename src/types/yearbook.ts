@@ -5,7 +5,7 @@ export type PrivacyLevel = 'self' | 'trusted' | 'public';
 
 export interface Evidence {
   id: string;
-  source: 'bill' | 'agent' | 'git' | 'github_api' | 'memory';
+  source: SourceKind;
   locator: string;
   parserVersion: string;
   capturedAt: string;
@@ -303,6 +303,46 @@ export interface StoryScene {
   isDemo: boolean;
 }
 
+export type ExerciseType = 'running' | 'cycling' | 'swimming' | 'hiking' | 'strength' | 'other';
+
+export interface ExerciseSession {
+  id: string;
+  title: string;
+  type: ExerciseType;
+  date: string;
+  durationMinutes: number;
+  distanceKm?: number;
+  visibility: PrivacyLevel;
+  evidenceIds: string[];
+  note?: string;
+}
+
+export interface Trip {
+  id: string;
+  title: string;
+  destination: string;
+  startDate: string;
+  endDate: string;
+  visibility: PrivacyLevel;
+  evidenceIds: string[];
+  note?: string;
+}
+
+export type LearningActivityType = 'reading' | 'course' | 'practice';
+export type LearningActivityStatus = 'completed' | 'in_progress';
+
+export interface LearningActivity {
+  id: string;
+  title: string;
+  type: LearningActivityType;
+  date: string;
+  durationMinutes: number;
+  status: LearningActivityStatus;
+  visibility: PrivacyLevel;
+  evidenceIds: string[];
+  note?: string;
+}
+
 export interface YearbookSettings {
   quietThresholdDays: number;
   humanLogins: string[];
@@ -332,6 +372,9 @@ export interface YearbookData {
   durableItems: DurableItem[];
   projects: Project[];
   memories: MonthlyMemory[];
+  exerciseSessions?: ExerciseSession[];
+  trips?: Trip[];
+  learningActivities?: LearningActivity[];
   links: CrossSourceLink[];
   cardOverrides: CardOverride[];
   storyPhotos?: StoryPhoto[];

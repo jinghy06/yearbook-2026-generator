@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import { executeCli } from '../../scripts/cli/runner';
 import { EXIT_CODES } from '../../scripts/cli/exitCodes';
+import { buildStoryScenes } from '../../src/lib/story';
+import type { PrivacyLevel, YearbookData } from '../../src/types/yearbook';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const CLI_ENTRY = join(ROOT, 'scripts/cli/index.ts');
@@ -30,17 +32,24 @@ async function initWorkspace(): Promise<string> {
   return dir;
 }
 
+function expectedScenes(dir: string, audience: PrivacyLevel) {
+  const data = JSON.parse(readFileSync(join(dir, 'yearbook.json'), 'utf8')) as YearbookData;
+  return buildStoryScenes(data, audience);
+}
+
 describe('render png / a5 with Playwright Chromium', () => {
   it(
-    'renders 12 real 1080x1920 PNG story images',
+    'renders one real 1080x1920 PNG per data-eligible story scene',
     async () => {
       const dir = await initWorkspace();
+      const scenes = expectedScenes(dir, 'self');
       const outDir = join(dir, 'out', 'story-png');
       const res = await executeCli([
         'render', '--format', 'png', '--audience', 'self', '--out', outDir, '--dir', dir, '--json',
       ]);
       expect(res.exitCode, JSON.stringify(res.json)).toBe(EXIT_CODES.OK);
-      expect(res.json.files).toHaveLength(12);
+      expect(res.json.files).toHaveLength(scenes.length);
+      expect(res.json.files).toEqual(scenes.map((scene) => join('out', 'story-png', `${scene.indexLabel}-${scene.id}.png`)));
       for (const file of res.json.files as string[]) {
         const abs = join(dir, file);
         expect(existsSync(abs), abs).toBe(true);
@@ -57,6 +66,7 @@ describe('render png / a5 with Playwright Chromium', () => {
     'renders a real A5 PDF document',
     async () => {
       const dir = await initWorkspace();
+      const scenes = expectedScenes(dir, 'trusted');
       const outFile = join(dir, 'out', 'booklet-a5.pdf');
       const res = await executeCli([
         'render', '--format', 'a5', '--audience', 'trusted', '--out', outFile, '--dir', dir, '--json',
@@ -67,7 +77,7 @@ describe('render png / a5 with Playwright Chromium', () => {
       expect(pdf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
       expect(pdf.byteLength).toBeGreaterThan(20_000);
       const pageCount = (pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) ?? []).length;
-      expect(pageCount).toBe(12);
+      expect(pageCount).toBe(scenes.length);
     },
     180_000,
   );

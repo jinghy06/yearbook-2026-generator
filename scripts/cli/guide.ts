@@ -1,12 +1,21 @@
 import { readFileSync } from 'node:fs';
-import { STORY_SCENE_KEYS } from '../../src/types/yearbook';
+import { STORY_SCENE_SPECS } from '../../src/lib/story';
 import { CSV_FORMAT_SPECS } from '../../src/lib/import';
 import type { WorkspacePaths } from './workspace';
 import { writeFileAtomic } from './workspace';
 
 function readBasePrompt(): string {
   const url = new URL('../../public/agent-yearbook-prompt.md', import.meta.url);
-  return readFileSync(url, 'utf8').trim();
+  return readFileSync(url, 'utf8')
+    .replace(
+      /图片主导的默认 \d+ 屏已内置本地示例配图\/意象图，不需要你提供图片补齐版面。/,
+      `图片主导的动态年度故事会按数据生成 2–${STORY_SCENE_SPECS.length} 页，并内置本地馆藏意象图，不需要你提供图片补齐版面。`,
+    )
+    .replace(
+      /^  - 默认 \d+ 屏视觉是.*$/m,
+      '  - 默认视觉是本地馆藏意象图，只作情绪意象，**不是本人实拍、不代表本人真实经历**。不要把任何 AI 图冒充本人照片写入 `storyPhotos`；本人照片放入某页后会替换该页默认视觉。',
+    )
+    .trim();
 }
 
 function formatSpecLines(): string {
@@ -19,6 +28,9 @@ function formatSpecLines(): string {
 
 export function buildAgentGuide(): string {
   const base = readBasePrompt();
+  const sceneKeys = STORY_SCENE_SPECS.map((spec) => spec.key);
+  const maxSceneCount = STORY_SCENE_SPECS.length;
+  const lastSceneNumber = String(maxSceneCount).padStart(2, '0');
   return `${base}
 
 ---
@@ -47,9 +59,9 @@ ${formatSpecLines()}
 ### \`YearbookData\` 常用字段与覆盖/照片约束
 
 - 根字段：\`schemaVersion(=1), datasetId, year, title, timeZone(IANA), isFictionalDemo, createdAt, updatedAt, settings, sources, evidence, transactions, agentEvents, gitCommits, gitPullRequests, subscriptions, durableItems, projects, memories, links, cardOverrides\`，可选 \`storyPhotos, storyOverrides\`。
-- \`storyOverrides\`：\`[{ sceneId, text }]\`，最多 12 条、场景不可重复，仅在 \`self\`（私享版）受众渲染时生效；\`story set\` 改它（\`--text\` 去空白后不能为空，否则退出码 2；渲染时会压缩空白并截到 120 字，超长补 \`…\`），\`story reset\` 删除它。
-- \`storyPhotos\`：\`[{ id, src, sceneId?, caption? }]\`，**最多 3 张**（全工作区总数，不按场景各算 3 张）。12 个场景 \`sceneId\` 均可指定：\`${STORY_SCENE_KEYS.join('`, `')}\`（网页照片面板只提供 \`cover\`/\`footprint\`/\`memory\` 三个固定槽位，CLI \`photo add\` 支持全部 12 屏）。\`src\` 只接受 \`data:image/jpeg;base64,...\` 或 \`data:image/png;base64,...\`，禁止外链、SVG、本地绝对路径 URI。达到 3 张后再添加会以退出码 3（\`PHOTO_LIMIT\`）原子失败；更换需先从 \`yearbook.json\` 的 \`storyPhotos\` 移除旧项再加新图。\`photo add\` 用 Sharp 按 EXIF 方向旋转、剥离 EXIF 元数据、等比缩到最长边 ≤1600 后存 JPEG（质量 85）到 \`photos/\`，原图不动。
-- 留痕博物馆默认视觉：12 屏各有一张统一 3D 器物风馆藏插画（透明底 WebP，AI 辅助生成，图内不含文字，数字与文案由前端渲染），标「馆藏意象」，**是器物意象插画，不是用户本人实拍，也不代表用户真实经历**；某屏放了本人照片时主视觉优先用该屏第一张本人照片并显示「本人照片」徽标，示例说明图注不再挂在本人照片上。
+- \`storyOverrides\`：\`[{ sceneId, text }]\`，最多 12 条、场景不可重复，仅在 \`self\`（私享版）受众渲染时生效；\`story set\` 改它（\`--text\` 去空白后不能为空，否则退出码 2；渲染时会压缩空白并截到 120 字，超长补 \`…\`），\`story reset\` 删除它。12 条上限用于兼容旧工作区；CLI 当前可写场景以 \`${sceneKeys.join('`, `')}\` 为准。
+- \`storyPhotos\`：\`[{ id, src, sceneId?, caption? }]\`，**最多 3 张**（全工作区总数，不按场景各算 3 张）。当前 ${maxSceneCount} 个候选场景 \`sceneId\` 均可指定：\`${sceneKeys.join('`, `')}\`（网页照片面板只提供 \`cover\`/\`footprint\`/\`memory\` 三个固定槽位，CLI \`photo add\` 支持全部当前候选场景）。\`src\` 只接受 \`data:image/jpeg;base64,...\` 或 \`data:image/png;base64,...\`，禁止外链、SVG、本地绝对路径 URI。达到 3 张后再添加会以退出码 3（\`PHOTO_LIMIT\`）原子失败；更换需先从 \`yearbook.json\` 的 \`storyPhotos\` 移除旧项再加新图。\`photo add\` 用 Sharp 按 EXIF 方向旋转、剥离 EXIF 元数据、等比缩到最长边 ≤1600 后存 JPEG（质量 85）到 \`photos/\`，原图不动。
+- 年度报告默认视觉：每个候选场景各有一张统一的高饱和平面彩绘（透明底 WebP，AI 辅助生成，图内不含文字，数字与文案由前端渲染），属于示例配图 / 意象图，**不是用户本人实拍，也不代表用户真实经历**；实际报告只渲染有数据资格的 2–${maxSceneCount} 页。某页放了本人照片时会同时展示该页第一张本人照片，图注仅在私享版显示。
 - 隐私规则：暗卡（\`isDarkCard=true\` 或 \`allowEvidenceLink=false\`）必须 \`visibility='self'\`；有 \`whoAlias\` 的记忆进入非 \`self\` 档位前须 \`bystanderConsent=true\`。\`storyPhotos\` 在 \`public\` 版不出现，\`caption\` 仅 \`self\` 版出现。
 
 ## 非交互 CLI 流程（所有命令支持 \`--json\`）
@@ -69,7 +81,7 @@ npm run yearbook -- import --type agent --file ./work/yearbook/data/agent-events
 npm run yearbook -- import --type commits --file ./work/yearbook/data/commits.csv --dir ./work/yearbook --json
 npm run yearbook -- import --type project --file ./work/yearbook/data/projects.json --dir ./work/yearbook --json
 
-# 4. 查看 12 屏 ready/missing、缺口与下一步问题，把缺口逐项问本人
+# 4. 查看实际 2–${maxSceneCount} 页 ready/missing、缺口与下一步问题，把缺口逐项问本人
 npm run yearbook -- inspect --dir ./work/yearbook --json
 
 # 5. 本人确认后写改写句或添加本人显式选择的照片（≤3 张）
@@ -77,7 +89,7 @@ npm run yearbook -- story set --scene cover --text "今年，我先学会了停�
 npm run yearbook -- story reset --scene cover --dir ./work/yearbook --json
 npm run yearbook -- photo add --scene memory --file /path/to/pic.jpg --dir ./work/yearbook --json
 
-# 6. 校验 schema、12 屏、覆盖、照片、隐私和目录文件
+# 6. 校验 schema、动态场景顺序与编号、覆盖、照片、隐私和目录文件
 npm run yearbook -- validate --dir ./work/yearbook --json
 
 # 7. 导出（audience 可选 self | trusted | public，默认 self）
@@ -98,10 +110,10 @@ npm run yearbook -- serve --dir ./work/yearbook --port 4173 --json
 
 ### 渲染依赖、JSON 输出与稳定退出码
 
-- \`render --format html\` 复用图片主导 12 屏 \`renderStoryHtml\`（默认 \`out/<year>-story-<audience>.html\`；离线自包含单文件：12 屏默认视觉以压缩 WebP \`data:image/webp;base64,...\` 内联、本人照片以 JPEG/PNG data URI 内联，无 \`<script>\`，严格 CSP 只允许 \`data:\` 图片）。
-- \`render --format markdown\` 复用 \`renderMarkdownExport\`（默认 \`out/<year>-story-<audience>.md\`）：内容是**四幕 12 张卡片**按受众投影后的 Markdown 年结（不是 12 屏逐屏文本）。
+- \`render --format html\` 复用图片主导的动态 \`renderStoryHtml\`（默认 \`out/<year>-story-<audience>.html\`；离线自包含单文件：实际 2–${maxSceneCount} 页的默认视觉以压缩 WebP \`data:image/webp;base64,...\` 内联、本人照片以 JPEG/PNG data URI 内联，无 \`<script>\`，严格 CSP 只允许 \`data:\` 图片）。
+- \`render --format markdown\` 复用 \`renderMarkdownExport\`（默认 \`out/<year>-story-<audience>.md\`）：内容是**四幕 12 张卡片**按受众投影后的 Markdown 年结（不是动态故事页的逐页文本）。
 - \`render --format json\` 复用 \`exportProjectJson\`（默认 \`out/<year>-project.json\`）：完整未删减项目备份（含暗卡、全部记忆、隐藏卡覆盖、照片 base64、内部证据），**只允许 \`--audience self\`（默认）**，传 \`public\`/\`trusted\` 在写文件前直接以退出码 2 \`JSON_AUDIENCE_RESTRICTED\` 拒绝。注意浏览器界面的「导出项目 JSON」不做受众限制，CLI 这里额外收紧了。
-- \`render --format png\` 用 Playwright Chromium 对 12 屏逐屏截图生成 12 张 \`1080x1920\` PNG（默认写 \`<dir>/out/story-<audience>-png/01-cover.png\` … \`12-signature.png\`，\`--out\` 指定目录）。\`--format a5\` 生成 **12 屏故事逐屏一页**的 12 页 A5（148mm×210mm）PDF（默认 \`out/<year>-story-<audience>-A5.pdf\`，\`--out\` 指定 \`.pdf\` 文件；不同于网页工作台的四幕卡 A5 打印小册）。这两种格式的打印/截图 CSS 会隐藏底部 \`.demo-notice\` 声明段落，但器物图上的「馆藏意象」标注仍保留。
+- \`render --format png\` 用 Playwright Chromium 对实际场景逐页截图，生成相同数量的 \`1080x1920\` PNG（2–${maxSceneCount} 张，默认写 \`<dir>/out/story-<audience>-png/01-cover.png\` … \`${lastSceneNumber}-signature.png\`，中间缺数据的候选页会跳过并连续重编号，\`--out\` 指定目录）。\`--format a5\` 生成**实际故事逐页一页**的 2–${maxSceneCount} 页 A5（148mm×210mm）PDF（默认 \`out/<year>-story-<audience>-A5.pdf\`，\`--out\` 指定 \`.pdf\` 文件；不同于网页工作台的四幕卡 A5 打印小册）。这两种格式的打印/截图 CSS 会隐藏底部 \`.demo-notice\` 声明段落，但器物图上的「馆藏意象」标注仍保留。
 - PNG/A5 需要本机已安装 Playwright 和 Chromium。若缺失会明确报错（退出码 5，\`PLAYWRIGHT_UNAVAILABLE\`），绝不静默跳过或用假图代替：
   \`npm install\`（安装 sharp/playwright）并执行 \`npx playwright install chromium\`（Linux 系统依赖缺失时执行 \`npx playwright install-deps chromium\`）。\`photo add\` 缺 Sharp 时同样报退出码 5（\`SHARP_UNAVAILABLE\`）。
 - \`--json\` 模式：stdout 只输出一个 JSON 文档（错误时也是 \`{"ok":false,"command":"...","error":{"code","message","issues?"}}\`，退出码非 0），适合直接 \`JSON.parse\`。项目根目录 \`.npmrc\` 已设 \`loglevel=silent\`，所以 \`npm run yearbook -- ... --json\` 不会混入 npm banner。

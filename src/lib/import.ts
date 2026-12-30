@@ -5,8 +5,11 @@ import {
   type AttributionBucket,
   type ChainStage,
   type DatePrecision,
+  type ExerciseType,
   type GitCommit,
   type GitFileChange,
+  type LearningActivityStatus,
+  type LearningActivityType,
   type LinkMethod,
   type LinkStatus,
   type PrivacyLevel,
@@ -40,6 +43,9 @@ const LINK_METHODS: readonly LinkMethod[] = ['explicit_id', 'path', 'time', 'sem
 const LINK_STATUSES: readonly LinkStatus[] = ['proposed', 'confirmed', 'rejected', 'partial'];
 const CHAIN_STAGES: readonly ChainStage[] = ['purchase', 'config', 'session', 'diff', 'verification'];
 const SOURCE_KINDS: readonly SourceKind[] = ['bill', 'agent', 'git', 'github_api', 'memory', 'manual'];
+const EXERCISE_TYPES: readonly ExerciseType[] = ['running', 'cycling', 'swimming', 'hiking', 'strength', 'other'];
+const LEARNING_ACTIVITY_TYPES: readonly LearningActivityType[] = ['reading', 'course', 'practice'];
+const LEARNING_ACTIVITY_STATUSES: readonly LearningActivityStatus[] = ['completed', 'in_progress'];
 
 const TX_REQUIRED_HEADERS = ['id', 'kind', 'amount', 'currency', 'tsAuth', 'localTz', 'category', 'accountId'];
 const AGENT_REQUIRED_HEADERS = ['id', 'kind', 'sessionId', 'ts', 'localTz', 'sourceTool'];
@@ -327,7 +333,7 @@ const SOURCE_FIELDS: Record<string, FieldSpec> = {
 };
 
 const EVIDENCE_FIELDS: Record<string, FieldSpec> = {
-  id: reqStr(true), source: reqEnum(['bill', 'agent', 'git', 'github_api', 'memory']),
+  id: reqStr(true), source: reqEnum(SOURCE_KINDS),
   locator: reqStr(true), parserVersion: reqStr(true), capturedAt: reqIso(), note: optStr(),
 };
 
@@ -416,6 +422,26 @@ const MEMORY_FIELDS: Record<string, FieldSpec> = {
   isDarkCard: optBool(), theme: optStr(), caption: optStr(), city: optStr(),
 };
 
+const EXERCISE_SESSION_FIELDS: Record<string, FieldSpec> = {
+  id: reqStr(true), title: reqStr(true), type: reqEnum(EXERCISE_TYPES),
+  date: f('dateOrIso', { required: true }), durationMinutes: reqInt(1),
+  distanceKm: f('number', { min: 0 }), visibility: reqEnum(PRIVACY_LEVELS),
+  evidenceIds: f('stringArray', { required: true }), note: optStr(),
+};
+
+const TRIP_FIELDS: Record<string, FieldSpec> = {
+  id: reqStr(true), title: reqStr(true), destination: reqStr(true),
+  startDate: f('dateOrIso', { required: true }), endDate: f('dateOrIso', { required: true }),
+  visibility: reqEnum(PRIVACY_LEVELS), evidenceIds: f('stringArray', { required: true }), note: optStr(),
+};
+
+const LEARNING_ACTIVITY_FIELDS: Record<string, FieldSpec> = {
+  id: reqStr(true), title: reqStr(true), type: reqEnum(LEARNING_ACTIVITY_TYPES),
+  date: f('dateOrIso', { required: true }), durationMinutes: reqInt(1),
+  status: reqEnum(LEARNING_ACTIVITY_STATUSES), visibility: reqEnum(PRIVACY_LEVELS),
+  evidenceIds: f('stringArray', { required: true }), note: optStr(),
+};
+
 const STORY_PHOTO_FIELDS: Record<string, FieldSpec> = {
   id: reqStr(true), src: f('dataImage', { required: true }), sceneId: optEnum(STORY_SCENE_KEYS), caption: optStr(),
 };
@@ -448,6 +474,9 @@ const ROOT_FIELDS: Record<string, FieldSpec> = {
   durableItems: reqArr(f('object', { fields: DURABLE_FIELDS })),
   projects: reqArr(f('object', { fields: PROJECT_FIELDS })),
   memories: reqArr(f('object', { fields: MEMORY_FIELDS })),
+  exerciseSessions: f('array', { item: f('object', { fields: EXERCISE_SESSION_FIELDS }) }),
+  trips: f('array', { item: f('object', { fields: TRIP_FIELDS }) }),
+  learningActivities: f('array', { item: f('object', { fields: LEARNING_ACTIVITY_FIELDS }) }),
   links: reqArr(f('object', { fields: LINK_FIELDS })),
   cardOverrides: reqArr(f('object', { fields: OVERRIDE_FIELDS })),
   storyPhotos: f('array', { maxItems: 3, item: f('object', { fields: STORY_PHOTO_FIELDS }) }),
@@ -702,8 +731,8 @@ export function validateYearbookData(input: unknown): { ok: true; data: Yearbook
   const uniqueSpecs: Array<[string, string]> = [
     ['sources', 'id'], ['evidence', 'id'], ['transactions', 'id'], ['agentEvents', 'id'],
     ['gitCommits', 'sha'], ['gitPullRequests', 'id'], ['subscriptions', 'id'], ['durableItems', 'id'],
-    ['projects', 'id'], ['memories', 'id'], ['links', 'id'], ['cardOverrides', 'cardId'],
-    ['storyPhotos', 'id'],
+    ['projects', 'id'], ['memories', 'id'], ['exerciseSessions', 'id'], ['trips', 'id'],
+    ['learningActivities', 'id'], ['links', 'id'], ['cardOverrides', 'cardId'], ['storyPhotos', 'id'],
   ];
   for (const [key, idKey] of uniqueSpecs) {
     if (Array.isArray(input[key])) checkDuplicateIds(input[key] as unknown[], idKey, key, issues);
@@ -722,6 +751,16 @@ export function validateYearbookData(input: unknown): { ok: true; data: Yearbook
     (input.transactions as unknown[]).forEach((item, i) => {
       if (isRecord(item) && item.refundOf !== undefined && item.refundOf === item.id) {
         issues.push({ path: `transactions[${i}].refundOf`, message: '退款不能指向自身' });
+      }
+    });
+  }
+  if (Array.isArray(input.trips)) {
+    (input.trips as unknown[]).forEach((item, i) => {
+      if (!isRecord(item) || typeof item.startDate !== 'string' || typeof item.endDate !== 'string') return;
+      const start = Date.parse(item.startDate);
+      const end = Date.parse(item.endDate);
+      if (Number.isFinite(start) && Number.isFinite(end) && end < start) {
+        issues.push({ path: `trips[${i}].endDate`, message: '旅行结束日期不能早于开始日期' });
       }
     });
   }

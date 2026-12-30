@@ -17,6 +17,7 @@ import { PRIVACY_OPTIONS, type StudioAction } from '../hooks/studioState';
 import type { PrivacyLevel, StoryCard, YearbookData } from '../types/yearbook';
 import { PrivacyBadge, StatusBadge } from './common';
 import PrintBooklet, { AUDIENCE_LABEL } from './PrintBooklet';
+import { buildStoryScenes } from '../lib/story';
 
 export interface ExportCenterProps {
   data: YearbookData;
@@ -42,6 +43,7 @@ export default function ExportCenter({
   onDispatch,
 }: ExportCenterProps) {
   const audienceCards = useMemo(() => prepareCardsForAudienceWithMemories(data, rawCards, audience), [data, rawCards, audience]);
+  const storySceneCount = useMemo(() => buildStoryScenes(data, audience).length, [data, audience]);
   const [pngCardId, setPngCardId] = useState(preferredCardId);
   const [notice, setNotice] = useState('');
   const [pngError, setPngError] = useState('');
@@ -89,8 +91,8 @@ export default function ExportCenter({
     try {
       const { renderStoryHtml } = await import('../lib/storyExport');
       const html = renderStoryHtml({ data, audience });
-      downloadTextFile(`${data.year}-story-12screens-${audience}.html`, html, 'text/html');
-      setNotice(`12 屏故事 HTML 已生成下载（固定 12 屏，受众：${AUDIENCE_LABEL[audience]}，完全离线自包含）。`);
+      downloadTextFile(`${data.year}-annual-report-${audience}.html`, html, 'text/html');
+      setNotice(`年度报告 HTML 已生成下载（${storySceneCount} 页，受众：${AUDIENCE_LABEL[audience]}，完全离线自包含）。`);
     } catch (err) {
       setStoryExportError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -186,15 +188,15 @@ export default function ExportCenter({
 
       <section className="panel-card story-export-panel" aria-labelledby="story-export-heading">
         <div>
-          <p className="kicker">DEFAULT VIEW · 12 屏连续故事</p>
-          <h3 id="story-export-heading">12 屏故事 HTML</h3>
+          <p className="kicker">DEFAULT VIEW · {storySceneCount} 页年度报告</p>
+          <h3 id="story-export-heading">年度报告 HTML</h3>
           <p className="field-hint">
-            使用当前故事的固定 12 屏顺序生成单文件离线 H5，严格按上方所选受众重建：私享版含本人改写与照片，朋友版保留照片但替换本人改写，公开版剥离照片与改写。
+            按当前记录生成单文件离线 H5，没有记录的主题自动留空。私享版含本人改写与照片，朋友版保留照片但替换本人改写，公开版剥离照片与改写。
           </p>
         </div>
         <div>
-          <button type="button" className="btn btn-primary" aria-label="导出 12 屏故事 HTML" disabled={exportingStory} aria-busy={exportingStory} onClick={exportStoryHtml}>
-            {exportingStory ? '正在生成故事…' : '导出 12 屏故事 HTML'}
+          <button type="button" className="btn btn-primary" aria-label="导出年度报告 HTML" disabled={exportingStory} aria-busy={exportingStory} onClick={exportStoryHtml}>
+            {exportingStory ? '正在生成报告…' : `导出 ${storySceneCount} 页年度报告 HTML`}
           </button>
           {storyExportError ? <p className="field-error" role="alert">{storyExportError}</p> : null}
         </div>

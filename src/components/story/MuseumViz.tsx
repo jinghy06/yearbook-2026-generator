@@ -1,297 +1,141 @@
 import type { ShowcaseViz } from '../../lib/storyShowcase';
 
+function MonthBars({ months, unit }: { months: number[]; unit: string }) {
+  const max = Math.max(1, ...months);
+  return (
+    <div className="life-month-bars" role="img" aria-label={`逐月${unit}分布`}>
+      {months.map((value, index) => (
+        <div className="life-month-col" key={index} title={`${index + 1} 月：${value} ${unit}`}>
+          <span className="life-month-value">{value > 0 ? value : ''}</span>
+          <div className="life-month-track">
+            <i style={{ height: value > 0 ? `${Math.max(12, Math.round((value / max) * 100))}%` : '0%' }} />
+          </div>
+          <span className="life-month-label">{index + 1}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SegmentRows({ segments }: { segments: Array<{ label: string; value: number; color: string }> }) {
+  const max = Math.max(1, ...segments.map((s) => s.value));
+  return (
+    <div className="life-segment-list">
+      {segments.slice(0, 4).map((segment) => (
+        <div className="life-segment-row" key={segment.label}>
+          <span>{segment.label}</span>
+          <div><i style={{ width: `${Math.max(10, Math.round(segment.value / max * 100))}%`, background: segment.color }} /></div>
+          <strong>{segment.value}</strong>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function MuseumViz({ viz }: { viz: ShowcaseViz }) {
   switch (viz.kind) {
     case 'cover':
-      return null;
-
-    case 'anchors': {
-      return (
-        <div className="museum-anchors" aria-label="三个年度时间锚点">
-          <div className="museum-anchors-track" aria-hidden="true">
-            {viz.items.map((it, i) => (
-              <div key={it.label} className={`museum-anchor-node ${it.active ? 'is-on' : ''}`}>
-                <span className="museum-anchor-dot">{it.active ? i + 1 : '·'}</span>
-                {i < viz.items.length - 1 ? <span className={`museum-anchor-line ${it.active && viz.items[i + 1].active ? 'solid' : 'dash'}`} /> : null}
-              </div>
-            ))}
-          </div>
-          <div className="museum-anchors-labels">
-            {viz.items.map((it) => (
-              <div key={it.label} className="museum-anchor-item">
-                <strong>{it.value}</strong>
-                <span>{it.label}</span>
-              </div>
-            ))}
-          </div>
-          <p className="museum-viz-footnote">{viz.spanText}</p>
-        </div>
-      );
-    }
-
-    case 'habit': {
-      const max = Math.max(1, ...viz.months);
-      const total = viz.months.reduce((a, b) => a + b, 0);
-      return (
-        <div className="museum-habit" aria-label={`${viz.categoryLabel}逐月频次`}>
-          <div className="museum-bars12" role="img" aria-label={`共 ${total} 次，各月分布`}>
-            {viz.months.map((m, i) => (
-              <div key={i} className="museum-bar12-col">
-                <div className="museum-bar12-track">
-                  <div className="museum-bar12-fill" style={{ height: m > 0 ? `${Math.max(12, Math.round((m / max) * 100))}%` : '0%' }} />
-                </div>
-                <span>{i + 1}</span>
-              </div>
-            ))}
-          </div>
-          <p className="museum-viz-footnote">「{viz.categoryLabel}」1–12 月分布 · 时段中位数 {viz.medianTime}</p>
-        </div>
-      );
-    }
-
-    case 'night': {
-      const max = Math.max(1, ...viz.monthBuckets);
-      return (
-        <div className="museum-night" aria-label="夜间记录月份分布">
-          <div className="museum-night-strip" role="img" aria-label={`夜间记录共 ${viz.nightCount} 条`}>
-            {viz.monthBuckets.map((m, i) => {
-              const size = m > 0 ? 6 + Math.round((m / max) * 10) : 4;
-              return (
-                <span key={i} className={`museum-night-star ${m > 0 ? 'lit' : ''}`} style={{ width: size, height: size }} title={`${i + 1}月：${m}条`} />
-              );
-            })}
-          </div>
-          <div className="museum-night-axis"><span>1 月</span><span>时段窗口 22:00–06:00</span><span>12 月</span></div>
-          <p className="museum-viz-footnote">共 {viz.nightCount} 条夜间记录</p>
-        </div>
-      );
-    }
-
-    case 'day': {
-      const maxSum = Math.max(1, ...viz.bars.map((b) => b.bill + b.agent + b.git));
-      const w = 360;
-      const h = 104;
-      const barW = 10;
-      const gap = (w - 24 * barW) / 23;
-      return (
-        <div className="museum-day" aria-label="24 小时跨源记录剖面">
-          <svg className="museum-day-svg" viewBox={`0 0 ${w} ${h + 20}`} role="img" aria-label={`开销 ${viz.totals.bill}，Agent 对话 ${viz.totals.agent}，提交 ${viz.totals.git}`}>
-            {[0, 0.5, 1].map((f) => (
-              <line key={f} x1="0" x2={w} y1={h - h * f} y2={h - h * f} stroke="currentColor" strokeOpacity="0.14" strokeDasharray={f === 0 ? undefined : '3 4'} />
-            ))}
-            {viz.bars.map((b, i) => {
-              const x = i * (barW + gap);
-              let y = h;
-              const segs: Array<[number, string]> = [[b.bill, '#D97706'], [b.agent, '#3B82F6'], [b.git, '#0F9D8A']];
-              return (
-                <g key={b.hour}>
-                  {segs.map(([val, color], k) => {
-                    const segH = (val / maxSum) * h;
-                    y -= segH;
-                    return segH > 0 ? <rect key={k} x={x} y={y} width={barW} height={Math.max(1.5, segH)} rx="2" fill={color} /> : null;
-                  })}
-                </g>
-              );
-            })}
-            {[0, 6, 12, 18, 23].map((hr) => (
-              <text key={hr} x={Math.min(w - 14, hr * (barW + gap) + 2)} y={h + 15} fontSize="10" fill="currentColor" fillOpacity="0.62">{hr === 23 ? '24时' : `${hr}时`}</text>
-            ))}
-          </svg>
-          <div className="museum-legend-row">
-            <span><i style={{ background: '#D97706' }} />开销 {viz.totals.bill}</span>
-            <span><i style={{ background: '#3B82F6' }} />Agent {viz.totals.agent}</span>
-            <span><i style={{ background: '#0F9D8A' }} />提交 {viz.totals.git}</span>
-          </div>
-        </div>
-      );
-    }
-
-    case 'footprint': {
-      const raw = viz.cities.slice(0, 12);
-      let pts: Array<{ name: string; count: number; sx: number; sy: number }> = raw.map((c) => ({ name: c.name, count: c.count, sx: c.x, sy: c.y }));
-      if (pts.length > 0) {
-        const xs = pts.map((p) => p.sx), ys = pts.map((p) => p.sy);
-        const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
-        const cx0 = (minX + maxX) / 2, cy0 = (minY + maxY) / 2;
-        const spanX = Math.max(46, maxX - minX), spanY = Math.max(40, maxY - minY);
-        const scale = Math.min(2.6, Math.min(210 / spanX, 124 / spanY));
-        pts = pts.map((p) => ({ ...p, sx: 180 + (p.sx - cx0) * scale, sy: 126 + (p.sy - cy0) * scale }));
-        for (let iter = 0; iter < 20; iter += 1) {
-          for (let i = 0; i < pts.length; i += 1) {
-            for (let j = i + 1; j < pts.length; j += 1) {
-              const a = pts[i], b = pts[j];
-              const dx = b.sx - a.sx, dy = b.sy - a.sy;
-              const d = Math.hypot(dx, dy);
-              if (d < 38) {
-                const push = (38 - Math.max(d, 0.01)) / 2;
-                const ux = d > 0.01 ? dx / d : 1, uy = d > 0.01 ? dy / d : 0;
-                a.sx -= ux * push; a.sy -= uy * push;
-                b.sx += ux * push; b.sy += uy * push;
-              }
-            }
-          }
-          pts = pts.map((p) => ({ ...p, sx: Math.max(40, Math.min(320, p.sx)), sy: Math.max(30, Math.min(222, p.sy)) }));
-        }
-      }
-      const meanX = pts.length ? pts.reduce((s, p) => s + p.sx, 0) / pts.length : 180;
-      const meanY = pts.length ? pts.reduce((s, p) => s + p.sy, 0) / pts.length : 126;
-      const arcs: string[] = [];
-      for (let i = 1; i < pts.length; i += 1) {
-        const a = pts[i - 1];
-        const b = pts[i];
-        const mx = (a.sx + b.sx) / 2;
-        const my = (a.sy + b.sy) / 2 - Math.max(16, Math.hypot(b.sx - a.sx, b.sy - a.sy) * 0.2);
-        arcs.push(`M${a.sx.toFixed(1)},${a.sy.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${b.sx.toFixed(1)},${b.sy.toFixed(1)}`);
-      }
-      return (
-        <div className="museum-footprint" aria-label="点亮城市星图">
-          <svg className="museum-map-svg" viewBox="0 0 360 252" role="img" aria-label={pts.length ? `点亮 ${pts.length} 个城市节点` : '城市星图待点亮'}>
-            <defs>
-              <radialGradient id="museumCityGlow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#FCD34D" stopOpacity="0.95" />
-                <stop offset="45%" stopColor="#F59E0B" stopOpacity="0.35" />
-                <stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
-              </radialGradient>
-              <linearGradient id="museumRouteGold" x1="0" x2="1" y1="0" y2="1">
-                <stop offset="0%" stopColor="#FDE68A" />
-                <stop offset="100%" stopColor="#F59E0B" />
-              </linearGradient>
-            </defs>
-            {[36, 72, 108].map((r) => <circle key={r} cx="180" cy="126" r={r} fill="none" stroke="#3159e8" strokeOpacity="0.16" strokeDasharray="3 5" />)}
-            <line x1="24" x2="336" y1="126" y2="126" stroke="#3159e8" strokeOpacity="0.16" strokeDasharray="2 5" />
-            <line x1="180" x2="180" y1="14" y2="238" stroke="#3159e8" strokeOpacity="0.16" strokeDasharray="2 5" />
-            {arcs.map((d, i) => <path key={i} d={d} fill="none" stroke="url(#museumRouteGold)" strokeWidth="1.8" strokeOpacity="0.9" strokeDasharray="5 3" className="museum-route-arc" />)}
-            {pts.map((c, i) => {
-              const label = c.name.replace(/市$/, '');
-              const vx = pts.length > 1 ? c.sx - meanX : 0, vy = pts.length > 1 ? c.sy - meanY : -1;
-              const len = Math.hypot(vx, vy) || 1;
-              const lx = c.sx + (vx / len) * 22;
-              const ly = c.sy + (vy / len) * 22 + 4;
-              const anchor = vx / len > 0.35 ? 'start' : vx / len < -0.35 ? 'end' : 'middle';
-              return (
-                <g key={c.name}>
-                  <circle cx={c.sx} cy={c.sy} r={i === 0 ? 22 : 16} fill="url(#museumCityGlow)" />
-                  <circle cx={c.sx} cy={c.sy} r={i === 0 ? 5 : 3.8} fill="#FEF3C7" stroke="#F59E0B" strokeWidth="1.6" />
-                  {i < 6 ? (
-                    <text x={lx.toFixed(1)} y={ly.toFixed(1)} textAnchor={anchor} fontSize="11" fontWeight="800" fill="#17264a" stroke="#fffaf0" strokeWidth="3.5" paintOrder="stroke">{label}</text>
-                  ) : null}
-                </g>
-              );
-            })}
-            {pts.length === 0 ? <text x="180" y="134" textAnchor="middle" fontSize="14" fill="#17264a" fillOpacity="0.85">等待点亮</text> : null}
-          </svg>
-          <div className="museum-city-chips">
-            {viz.cities.slice(0, 4).map((c) => <span key={c.name}>{c.name} · {c.count}</span>)}
-            {viz.cities.length > 0 ? <span className="museum-map-note">共 {viz.totalMentions} 次</span> : null}
-          </div>
-        </div>
-      );
-    }
-
-    case 'objects': {
-      const max = Math.max(1, ...viz.counts.map((c) => c.count));
-      const colors = ['#C2410C', '#B45309', '#1D4ED8', '#475569'];
-      return (
-        <div className="museum-verdicts" aria-label="本人四选判词分布">
-          {viz.counts.map((c, i) => (
-            <div key={c.label} className="museum-verdict-row">
-              <span className="museum-verdict-label">{c.label}</span>
-              <div className="museum-verdict-bar"><i style={{ width: `${Math.round((c.count / max) * 100)}%`, background: colors[i] }} /></div>
-              <strong>{c.count}</strong>
-            </div>
-          ))}
-        </div>
-      );
-    }
-
-    case 'delegation': {
-      const total = viz.allow + viz.deny;
-      const allowPct = total > 0 ? Math.round((viz.allow / total) * 100) : 50;
-      return (
-        <div className="museum-delegation" aria-label="放行与叫停比例">
-          <div className="museum-ratio-head"><span>点头继续 {viz.allow} 次</span><span>叫停 {viz.deny} 次</span></div>
-          <div className="museum-ratio-bar">
-            {total > 0 ? (
-              <>
-                <i className="allow" style={{ width: `${allowPct}%` }} />
-                <i className="deny" style={{ width: `${100 - allowPct}%` }} />
-              </>
-            ) : <i className="empty" />}
-          </div>
-          <div className="museum-delegation-tiles">
-            <div><span>工具连跑 P50</span><strong>{viz.p50}</strong></div>
-            <div><span>工具连跑 P90</span><strong>{viz.p90}</strong></div>
-            <div><span>编码 Pass@1</span><strong>{viz.passAt1 === null ? '—' : `${Math.round(viz.passAt1 * 100)}%`}</strong></div>
-          </div>
-        </div>
-      );
-    }
-
-    case 'rescue': {
-      const r = 44;
-      const circ = 2 * Math.PI * r;
-      const pct = viz.rate === null ? 0 : viz.rate;
-      return (
-        <div className="museum-rescue" aria-label="救场比例">
-          <div className="museum-ring-wrap">
-            <svg viewBox="0 0 110 110" className="museum-ring-svg">
-              <defs>
-                <linearGradient id="museumGoldStroke" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#f6c84c" />
-                  <stop offset="100%" stopColor="#f25c54" />
-                </linearGradient>
-              </defs>
-              <circle cx="55" cy="55" r={r} fill="none" stroke="#e2e7f2" strokeWidth="9" />
-              <circle className="agent-rescue-ring" cx="55" cy="55" r={r} fill="none" stroke="url(#museumGoldStroke)" strokeWidth="9" strokeLinecap="round"
-                strokeDasharray={`${(pct * circ).toFixed(1)} ${circ.toFixed(1)}`} transform="rotate(-90 55 55)" />
-              <text x="55" y="59" textAnchor="middle" fontSize="19" fontWeight="800" fill="#17264a">{viz.rate === null ? '—' : `${Math.round(pct * 100)}%`}</text>
-              <text x="55" y="74" textAnchor="middle" fontSize="8.5" fill="#52617a">救场率</text>
-            </svg>
-          </div>
-          <div className="museum-rescue-flow">
-            <div><strong>{viz.failureCount}</strong><span>次没跑成</span></div>
-            <i className="museum-rescue-arrow" aria-hidden="true">→</i>
-            <div className="gold"><strong>{viz.rescuedCount}</strong><span>件事跑通</span></div>
-          </div>
-        </div>
-      );
-    }
-
-    case 'projects': {
-      return (
-        <div className="museum-projects" aria-label="项目六态标本柜">
-          <div className="museum-project-grid">
-            {viz.states.map((s) => (
-              <div key={s.label} className="museum-project-cell" style={{ borderTopColor: s.tone }}>
-                <strong>{s.count}</strong>
-                <span>{s.label}</span>
-              </div>
-            ))}
-          </div>
-          {viz.retainedRatio !== null ? (
-            <div className="museum-retain-bar">
-              <span>代码近似留存 {Math.round(viz.retainedRatio * 100)}%</span>
-              <div><i style={{ width: `${Math.round(viz.retainedRatio * 100)}%` }} /></div>
-            </div>
-          ) : null}
-        </div>
-      );
-    }
-
-    case 'memory': {
-      return (
-        <div className="museum-memory-months" aria-label="12 个月记忆状态">
-          <div className="museum-month-tokens">
-            {viz.months.map((st, i) => (
-              <span key={i} className={`museum-month-token st-${st}`}>{st === 'dark' ? '暗' : i + 1}</span>
-            ))}
-          </div>
-          <p className="museum-viz-footnote">写下 · 暗卡 · 留白</p>
-        </div>
-      );
-    }
-
     case 'persona':
       return null;
+    case 'consumption': {
+      const max = Math.max(1, ...viz.months);
+      return (
+        <div className="life-consumption-viz">
+          <div className="life-month-bars money" role="img" aria-label="逐月净消费">
+            {viz.months.map((value, index) => (
+              <div className="life-month-col" key={index} title={`${index + 1} 月：${Math.round(value / 100)} 元`}>
+                <span className="life-month-value">{value !== 0 ? Math.round(value / 100) : ''}</span>
+                <div className="life-month-track"><i style={{ height: value !== 0 ? `${Math.max(10, Math.round(Math.abs(value) / max * 100))}%` : '0%' }} /></div>
+                <span className="life-month-label">{index + 1}</span>
+              </div>
+            ))}
+          </div>
+          <div className="life-category-list">
+            {viz.categories.map((category, index) => (
+              <div className="life-category-row" key={category.label}>
+                <span className="life-category-name">{category.label}</span>
+                <div className="life-category-track"><i style={{ width: `${Math.round(category.ratio * 100)}%` }} data-color={index} /></div>
+                <strong>{category.value}</strong>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+    case 'activity':
+      return (
+        <div className="life-activity-viz">
+          <MonthBars months={viz.months} unit={viz.unit} />
+          <SegmentRows segments={viz.segments} />
+        </div>
+      );
+    case 'agent': {
+      const totalPermissions = viz.allow + viz.deny;
+      const allowPct = totalPermissions ? Math.round(viz.allow / totalPermissions * 100) : 0;
+      return (
+        <div className="life-agent-viz">
+          <MonthBars months={viz.months} unit="条" />
+          <div className="life-agent-tool-chips">
+            {viz.tools.map((tool) => <span key={tool.label}>{tool.label}<strong>{tool.value}</strong></span>)}
+          </div>
+          <div className="life-agent-bottom">
+            <div className="life-permission-line">
+              <span>放行 {viz.allow}</span>
+              <div><i style={{ width: `${allowPct}%` }} /></div>
+              <span>叫停 {viz.deny}</span>
+            </div>
+            <div className="life-agent-mini-metrics">
+              <span>失败<strong>{viz.failures}</strong></span>
+              <span>跑通<strong>{viz.rescued}</strong></span>
+              <span>Pass@1<strong>{viz.passAt1 === null ? '—' : `${Math.round(viz.passAt1 * 100)}%`}</strong></span>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    case 'day': {
+      const max = Math.max(1, ...viz.bars.map((b) => b.bill + b.agent + b.git));
+      const width = 480;
+      const height = 126;
+      const barWidth = 12;
+      const gap = (width - 24 * barWidth) / 23;
+      return (
+        <div className="life-day-viz">
+          <svg viewBox={`0 0 ${width} ${height + 22}`} role="img" aria-label={`${viz.dateLabel}，消费 ${viz.totals.bill}，Agent ${viz.totals.agent}，提交 ${viz.totals.git}`}>
+            {[0, .5, 1].map((fraction) => <line key={fraction} x1="0" x2={width} y1={height - height * fraction} y2={height - height * fraction} stroke="currentColor" strokeOpacity=".14" strokeDasharray={fraction === 0 ? undefined : '3 4'} />)}
+            {viz.bars.map((bar, index) => {
+              const x = index * (barWidth + gap);
+              let y = height;
+              const segments: Array<[number, string]> = [[bar.bill, '#f25c54'], [bar.agent, '#3159e8'], [bar.git, '#23936f']];
+              return <g key={bar.hour}>{segments.map(([value, color], segmentIndex) => {
+                const segmentHeight = value / max * height;
+                y -= segmentHeight;
+                return segmentHeight > 0 ? <rect key={segmentIndex} x={x} y={y} width={barWidth} height={Math.max(2, segmentHeight)} rx="2" fill={color} /> : null;
+              })}</g>;
+            })}
+            {[0, 6, 12, 18, 23].map((hour) => <text key={hour} x={Math.min(width - 18, hour * (barWidth + gap) + 2)} y={height + 16} fontSize="10" fill="currentColor" fillOpacity=".62">{hour === 23 ? '24时' : `${hour}时`}</text>)}
+          </svg>
+          <div className="life-day-legend"><span><i style={{ background: '#f25c54' }} />消费 {viz.totals.bill}</span><span><i style={{ background: '#3159e8' }} />Agent {viz.totals.agent}</span><span><i style={{ background: '#23936f' }} />提交 {viz.totals.git}</span></div>
+        </div>
+      );
+    }
+    case 'projects':
+      return (
+        <div className="life-project-viz">
+          <div className="life-project-grid">
+            {viz.states.map((state) => <div key={state.label} style={{ borderTopColor: state.tone }}><strong>{state.count}</strong><span>{state.label}</span></div>)}
+          </div>
+          {viz.retainedRatio !== null ? <div className="life-retained"><span>代码近似留存 {Math.round(viz.retainedRatio * 100)}%</span><div><i style={{ width: `${Math.round(viz.retainedRatio * 100)}%` }} /></div></div> : null}
+        </div>
+      );
+    case 'memory':
+      return (
+        <div className="life-memory-viz">
+          <div className="life-memory-months">
+            {viz.months.map((state, index) => <span key={index} className={`st-${state}`} title={`${index + 1} 月`}>{state === 'dark' ? '暗' : state === 'recorded' ? '✓' : index + 1}</span>)}
+          </div>
+          <div className="life-memory-count"><strong>{viz.recordedCount}</strong><span>篇手写记录</span></div>
+        </div>
+      );
   }
 }

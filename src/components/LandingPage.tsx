@@ -71,7 +71,7 @@ export default function LandingPage({
           <article className="landing-entry">
             <span className="mono-tag">01 · 先看故事</span>
             <h2>翻一遍示例</h2>
-            <p>查看完整 12 屏示例。</p>
+            <p>查看完整年度示例。</p>
             <p className="demo-notice-text">虚构演示</p>
             <button type="button" className="btn btn-primary" onClick={onLoadDemo}>
               打开虚构演示

@@ -460,6 +460,198 @@ export const MUSEUM_CSS = String.raw`
   .museum-shell .story-headline.museum-headline { font-size: 15px; }
   .museum-bigstat-main strong { font-size: 40px; }
 }
+/* Dense life-report compositions: shared by the live app and offline export. */
+.museum-hall { grid-template-columns: 190px minmax(0, 1fr) 220px; gap: 20px; padding: 18px 22px; background: #dce9df; }
+.museum-stage-viewport { width: 100%; height: auto; max-width: 100%; max-height: 92dvh; aspect-ratio: 3 / 2; }
+.museum-shell .story-scene { padding: 62px 28px 14px; }
+.museum-shell .museum-scene-inner:not(.museum-inner-cover):not(.museum-inner-persona) {
+  display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: auto auto minmax(104px, 1fr) auto auto auto;
+  gap: 8px 14px; overflow: hidden;
+}
+.museum-scene-head { grid-column: 1 / 9; grid-row: 1; width: 100%; }
+.museum-exhibit-title { font-size: clamp(28px, 5.2cqw, 48px); letter-spacing: -.065em; }
+.museum-shell .story-headline.museum-headline { margin-top: 5px; font-size: clamp(14px, 2.25cqw, 20px); line-height: 1.25; }
+.museum-exhibit-kicker { margin-bottom: 4px; font-size: 10px; }
+.museum-shell .museum-scene-inner > .museum-art-wrap {
+  position: relative; inset: auto; grid-column: 9 / 13; grid-row: 1 / 5; width: 100%; height: 100%; min-height: 220px;
+  transform: rotate(3deg); opacity: 1; overflow: visible;
+}
+.museum-shell .museum-scene-inner > .museum-art-wrap .museum-art-img { object-fit: contain; }
+.museum-bigstat { position: relative; inset: auto; grid-column: 1 / 9; grid-row: 2; flex-direction: row; align-items: baseline; gap: 14px; transform: rotate(-1deg); }
+.museum-bigstat-main strong { font-size: clamp(44px, 7.5cqw, 74px); }
+.museum-bigstat p { margin: 0; font-size: 12px; }
+.museum-viz-card {
+  position: relative; inset: auto; grid-column: 1 / 9; grid-row: 3; width: 100%; height: 100%; min-height: 108px;
+  padding: 9px 12px; transform: rotate(-.4deg); border-radius: 16px 21px 15px 19px; overflow: hidden;
+}
+.life-stat-strip { grid-column: 1 / 9; grid-row: 4; display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; min-width: 0; }
+.life-stat-strip > div { min-width: 0; padding: 7px 9px; background: rgba(255,250,240,.82); border: 1.5px solid var(--card-border); border-radius: 10px 14px 9px 12px; display: flex; flex-direction: column; }
+.life-stat-strip > div:nth-child(2) { transform: translateY(3px) rotate(1deg); }
+.life-stat-strip span { color: #52617a; font-size: 9px; }
+.life-stat-strip strong { color: #17264a; font-size: clamp(12px, 1.75cqw, 16px); line-height: 1.2; font-weight: 950; white-space: nowrap; }
+.life-event-strip { grid-column: 1 / 13; grid-row: 5; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-width: 0; }
+.life-event-card { position: relative; min-width: 0; padding: 7px 10px 8px; background: #fffaf0; color: #17264a; border: 1.5px solid #17264a; border-radius: 10px 15px 11px 14px; box-shadow: 2px 3px 0 rgba(23,38,74,.16); }
+.life-event-card:nth-child(2) { transform: rotate(.7deg); background: #fff3c8; }
+.life-event-card:nth-child(3) { transform: rotate(-.6deg); }
+.life-event-card time { display: block; color: #d64248; font-family: var(--mono-display); font-size: 9px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.life-event-card h3 { margin: 3px 0 0; font-size: clamp(10px, 1.5cqw, 13px); line-height: 1.25; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.life-event-card p { margin: 3px 0 0; color: #52617a; font-size: 9px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.museum-scene-bottom-actions { position: relative; inset: auto; grid-column: 1 / 13; grid-row: 6; min-height: 28px; }
+.agent-mark-d { position: absolute; width: 90px; height: 18px; right: 8%; bottom: 4%; border-top: 4px solid var(--accent); border-radius: 50%; transform: rotate(-8deg); }
+/* Alternating editorial rhythms rather than one repeated template. */
+.museum-layout-ritual .museum-art-wrap, .museum-layout-rescue .museum-art-wrap, .museum-layout-ordinary-day .museum-art-wrap, .museum-layout-memory .museum-art-wrap { grid-column: 1 / 5 !important; transform: rotate(-4deg) !important; }
+.museum-layout-ritual .museum-scene-head, .museum-layout-ritual .museum-bigstat, .museum-layout-ritual .museum-viz-card, .museum-layout-ritual .life-stat-strip,
+.museum-layout-rescue .museum-scene-head, .museum-layout-rescue .museum-bigstat, .museum-layout-rescue .museum-viz-card, .museum-layout-rescue .life-stat-strip,
+.museum-layout-ordinary-day .museum-scene-head, .museum-layout-ordinary-day .museum-bigstat, .museum-layout-ordinary-day .museum-viz-card, .museum-layout-ordinary-day .life-stat-strip,
+.museum-layout-memory .museum-scene-head, .museum-layout-memory .museum-bigstat, .museum-layout-memory .museum-viz-card, .museum-layout-memory .life-stat-strip { grid-column: 5 / 13; }
+.museum-layout-footprint .museum-scene-head, .museum-layout-footprint .museum-bigstat, .museum-layout-footprint .museum-viz-card, .museum-layout-footprint .life-stat-strip,
+.museum-layout-keep-release .museum-scene-head, .museum-layout-keep-release .museum-bigstat, .museum-layout-keep-release .museum-viz-card, .museum-layout-keep-release .life-stat-strip { grid-column: 1 / 9; }
+.museum-layout-footprint .museum-art-wrap, .museum-layout-keep-release .museum-art-wrap { grid-column: 9 / 13 !important; }
+.museum-layout-delegation .museum-bigstat { transform: rotate(1deg); }
+.museum-layout-delegation .museum-viz-card { transform: rotate(.5deg); }
+/* Monthly drawings and category comparisons. */
+.life-consumption-viz, .life-activity-viz, .life-agent-viz { height: 100%; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(120px, 1fr); gap: 12px; align-items: stretch; }
+.life-month-bars { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; height: 100%; min-height: 92px; }
+.life-month-col { height: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.life-month-value { height: 13px; color: #52617a; font-family: var(--mono-display); font-size: 7px; line-height: 1; }
+.life-month-track { width: 100%; flex: 1; min-height: 45px; display: flex; align-items: flex-end; background: #e8e5db; border: 1px solid rgba(23,38,74,.3); border-radius: 6px 6px 2px 2px; overflow: hidden; }
+.life-month-track i { display: block; width: 100%; background: #3159e8; border-radius: 5px 5px 1px 1px; transform-origin: bottom; }
+.life-month-col:nth-child(3n+1) .life-month-track i { background: #f25c54; }
+.life-month-col:nth-child(3n+2) .life-month-track i { background: #3159e8; }
+.life-month-col:nth-child(3n) .life-month-track i { background: #23936f; }
+.life-month-label { margin-top: 3px; color: #52617a; font-family: var(--mono-display); font-size: 8px; }
+.life-category-list, .life-segment-list { display: flex; flex-direction: column; justify-content: center; gap: 7px; min-width: 0; }
+.life-category-row { display: grid; grid-template-columns: minmax(46px, .9fr) minmax(35px, 1fr) auto; gap: 6px; align-items: center; }
+.life-category-name { font-size: 9px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.life-category-row strong { font-size: 9px; white-space: nowrap; }
+.life-category-track { height: 9px; background: #e5e2d8; border-radius: 999px; overflow: hidden; }
+.life-category-track i { display: block; height: 100%; background: #f25c54; border-radius: inherit; transform-origin: left; }
+.life-category-track i[data-color="1"] { background: #3159e8; }
+.life-category-track i[data-color="2"] { background: #23936f; }
+.life-category-track i[data-color="3"] { background: #f6c84c; }
+.life-segment-row { display: grid; grid-template-columns: 42px 1fr 22px; align-items: center; gap: 6px; font-size: 10px; }
+.life-segment-row > span { font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.life-segment-row > div { height: 12px; background: #e5e2d8; border: 1px solid #17264a; border-radius: 999px; overflow: hidden; }
+.life-segment-row i { display: block; height: 100%; border-radius: inherit; transform-origin: left; }
+.life-segment-row strong { text-align: right; font-size: 12px; }
+.life-agent-viz { grid-template-columns: minmax(0, 1.4fr) minmax(120px, 1fr); grid-template-rows: 1fr auto; }
+.life-agent-tool-chips { display: flex; flex-wrap: wrap; align-content: center; gap: 5px; }
+.life-agent-tool-chips span { display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px; border: 1px solid #17264a; border-radius: 999px; background: #e7edff; font-size: 9px; font-weight: 900; }
+.life-agent-tool-chips strong { color: #d64248; font-size: 12px; }
+.life-agent-bottom { grid-column: 1 / 3; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: center; }
+.life-permission-line { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; font-size: 8px; font-weight: 900; }
+.life-permission-line > div { height: 8px; background: #3159e8; border-radius: 999px; overflow: hidden; }
+.life-permission-line i { display: block; height: 100%; background: #f25c54; }
+.life-agent-mini-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.life-agent-mini-metrics span { display: flex; align-items: baseline; justify-content: center; gap: 3px; color: #52617a; font-size: 8px; }
+.life-agent-mini-metrics strong { color: #17264a; font-size: 12px; }
+.life-day-viz { height: 100%; display: flex; flex-direction: column; }
+.life-day-viz svg { width: 100%; flex: 1; min-height: 90px; color: #17264a; }
+.life-day-viz rect { transform-box: fill-box; transform-origin: bottom; }
+.life-day-legend { display: flex; justify-content: space-between; gap: 8px; font-size: 9px; font-weight: 900; }
+.life-day-legend i { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 2px; }
+.life-project-viz { height: 100%; display: flex; flex-direction: column; justify-content: center; }
+.life-project-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+.life-project-grid > div { padding: 8px 5px; border: 1.5px solid #17264a; border-top: 5px solid; border-radius: 8px; background: #fff; display: flex; flex-direction: column; align-items: center; }
+.life-project-grid strong { font-size: 22px; line-height: 1; }
+.life-project-grid span { margin-top: 4px; color: #52617a; font-size: 8px; white-space: nowrap; }
+.life-retained { margin-top: 10px; font-size: 9px; font-weight: 900; }
+.life-retained > div { height: 8px; margin-top: 4px; background: #e4e2d8; border-radius: 999px; overflow: hidden; }
+.life-retained i { display: block; height: 100%; background: #f25c54; }
+.life-memory-viz { height: 100%; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 16px; }
+.life-memory-months { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.life-memory-months span { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border: 1px dashed #78838f; border-radius: 45% 55% 48% 52%; background: #fff; color: #52617a; font-size: 10px; font-weight: 900; }
+.life-memory-months .st-recorded { background: #f6c84c; color: #17264a; border: 1.5px solid #17264a; }
+.life-memory-months .st-dark { background: #3159e8; color: #fff; border: 1.5px solid #17264a; }
+.life-memory-count { display: flex; flex-direction: column; align-items: center; }
+.life-memory-count strong { color: #f25c54; font-size: 38px; line-height: 1; }
+.life-memory-count span { margin-top: 4px; color: #52617a; font-size: 9px; }
+/* A denser cover with a live topic index. */
+.museum-inner-cover { display: grid !important; grid-template-columns: repeat(12, minmax(0,1fr)); grid-template-rows: auto auto 1fr auto auto; gap: 8px 12px; }
+.museum-cover-head { grid-column: 1 / 8; grid-row: 1 / 3; }
+.museum-cover-bigtitle { font-size: clamp(38px, 6.2cqw, 62px); }
+.museum-shell .story-headline.museum-cover-subtitle { margin-top: 7px; font-size: clamp(14px, 2.2cqw, 21px); }
+.museum-inner-cover .cover-art-wrap { position: relative !important; inset: auto !important; grid-column: 7 / 13; grid-row: 1 / 5; width: 100% !important; height: 100% !important; min-height: 280px; transform: rotate(3deg); }
+.life-cover-total { grid-column: 1 / 5; grid-row: 3; display: flex; align-items: baseline; gap: 7px; transform: rotate(-2deg); }
+.life-cover-total strong { color: #17264a; font-size: clamp(36px, 6cqw, 58px); line-height: 1; font-weight: 950; letter-spacing: -.07em; }
+.life-cover-total span { color: #17264a; font-size: 11px; font-weight: 900; }
+.life-cover-topics { grid-column: 1 / 7; grid-row: 4; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.life-cover-topics > div { padding: 7px 9px; border: 1.5px solid #17264a; border-radius: 9px 13px 8px 12px; background: #fffaf0; display: flex; flex-direction: column; box-shadow: 2px 2px 0 #17264a; }
+.life-cover-topics > div:nth-child(2n) { transform: translateY(4px) rotate(1deg); background: #bfe4ce; }
+.life-cover-topics > div:nth-child(3n) { background: #c7d9f6; }
+.life-cover-topics span { font-size: 9px; font-weight: 800; }
+.life-cover-topics strong { margin-top: 2px; font-size: 14px; }
+.museum-cover-bottom { position: relative; inset: auto; grid-column: 1 / 7; grid-row: 5; }
+.museum-motto, .museum-cover-note { display: none; }
+.life-persona-subtitle { width: 54%; margin: 0; color: #52617a; font-size: 11px; line-height: 1.4; }
+.museum-persona-card { left: 39%; top: 4%; bottom: 12px; transform: rotate(1deg); }
+.museum-persona-head { width: 38%; padding-top: 24px; }
+.museum-persona-actions { right: 61%; bottom: 12px; }
+.museum-persona-title { font-size: clamp(25px, 4cqw, 40px); }
+/* Motion follows information hierarchy. */
+.museum-shell .story-scene.is-current .life-stat-strip > div { animation: agentCellIn 480ms cubic-bezier(.16,1,.3,1) both; }
+.museum-shell .story-scene.is-current .life-stat-strip > div:nth-child(2) { animation-delay: 70ms; }
+.museum-shell .story-scene.is-current .life-stat-strip > div:nth-child(3) { animation-delay: 140ms; }
+.museum-shell .story-scene.is-current .life-event-card { animation: agentCardIn 520ms 180ms cubic-bezier(.16,1,.3,1) both; }
+.museum-shell .story-scene.is-current .life-event-card:nth-child(2) { animation-delay: 250ms; }
+.museum-shell .story-scene.is-current .life-event-card:nth-child(3) { animation-delay: 320ms; }
+.museum-shell .story-scene.is-current .life-month-track i { animation: agentGrowY 620ms cubic-bezier(.16,1,.3,1) both; }
+.museum-shell .story-scene.is-current .life-month-col:nth-child(2n) .life-month-track i { animation-delay: 70ms; }
+.museum-shell .story-scene.is-current .life-month-col:nth-child(3n) .life-month-track i { animation-delay: 140ms; }
+.museum-shell .story-scene.is-current .life-category-track i, .museum-shell .story-scene.is-current .life-segment-row i, .museum-shell .story-scene.is-current .life-retained i { animation: agentGrowX 720ms 130ms cubic-bezier(.16,1,.3,1) both; }
+.museum-shell .story-scene.is-current .life-cover-topics > div { animation: agentStamp 520ms cubic-bezier(.16,1,.3,1) both; }
+.museum-shell .story-scene.is-current .life-cover-topics > div:nth-child(2n) { animation-delay: 90ms; }
+.museum-shell .story-scene.is-current .life-cover-topics > div:nth-child(3n) { animation-delay: 160ms; }
+@media (max-width: 1240px) {
+  .museum-hall { grid-template-columns: 170px minmax(0,1fr) 200px; gap: 16px; padding: 16px; }
+  .museum-brand-sub { display: none; }
+  .museum-panel-title { font-size: 23px; }
+}
+@media (max-width: 1099px) {
+  .museum-hall { padding: 0; }
+  .museum-stage-frame { width: 100%; height: 100%; }
+  .museum-stage-viewport { height: 100dvh; max-height: none; aspect-ratio: auto; }
+  .museum-shell .story-scene { padding-top: calc(66px + env(safe-area-inset-top,0px)); }
+}
+@media (max-width: 700px) {
+  .museum-shell .story-scene { padding-left: 20px; padding-right: 24px; }
+  .museum-shell .museum-scene-inner:not(.museum-inner-cover):not(.museum-inner-persona) { grid-template-rows: auto auto minmax(150px,1fr) auto auto auto; gap: 8px; }
+  .museum-scene-head, .museum-layout-ritual .museum-scene-head, .museum-layout-rescue .museum-scene-head, .museum-layout-ordinary-day .museum-scene-head, .museum-layout-memory .museum-scene-head { grid-column: 1 / 10; }
+  .museum-shell .museum-scene-inner > .museum-art-wrap, .museum-layout-ritual .museum-art-wrap, .museum-layout-rescue .museum-art-wrap, .museum-layout-ordinary-day .museum-art-wrap, .museum-layout-memory .museum-art-wrap, .museum-layout-footprint .museum-art-wrap, .museum-layout-keep-release .museum-art-wrap { grid-column: 9 / 13 !important; grid-row: 1 / 3; min-height: 135px; }
+  .museum-bigstat, .museum-layout-ritual .museum-bigstat, .museum-layout-rescue .museum-bigstat, .museum-layout-ordinary-day .museum-bigstat, .museum-layout-memory .museum-bigstat { grid-column: 1 / 9; }
+  .museum-viz-card, .museum-layout-ritual .museum-viz-card, .museum-layout-rescue .museum-viz-card, .museum-layout-ordinary-day .museum-viz-card, .museum-layout-memory .museum-viz-card, .museum-layout-footprint .museum-viz-card, .museum-layout-keep-release .museum-viz-card { grid-column: 1 / 13; }
+  .life-stat-strip, .museum-layout-ritual .life-stat-strip, .museum-layout-rescue .life-stat-strip, .museum-layout-ordinary-day .life-stat-strip, .museum-layout-memory .life-stat-strip, .museum-layout-footprint .life-stat-strip, .museum-layout-keep-release .life-stat-strip { grid-column: 1 / 13; }
+  .museum-bigstat-main strong { font-size: clamp(42px, 13cqw, 62px); }
+  .life-event-card { padding: 7px; }
+  .life-event-card h3 { font-size: 9px; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+  .life-consumption-viz, .life-activity-viz { grid-template-columns: minmax(0,1.4fr) minmax(110px,1fr); gap: 8px; }
+  .life-agent-viz { grid-template-columns: 1fr; grid-template-rows: minmax(80px,1fr) auto auto; gap: 6px; }
+  .life-agent-bottom { grid-column: 1; }
+  .life-agent-tool-chips { justify-content: center; }
+  .life-project-grid { grid-template-columns: repeat(3, 1fr); }
+  .life-project-grid > div { padding: 5px; }
+  .life-project-grid strong { font-size: 17px; }
+  .museum-inner-cover { grid-template-rows: auto auto 1fr auto auto; }
+  .museum-cover-head { grid-column: 1 / 13; }
+  .museum-cover-bigtitle { max-width: 100%; font-size: clamp(28px, 8cqw, 36px); white-space: nowrap; }
+  .museum-inner-cover .cover-art-wrap { grid-column: 6 / 13; grid-row: 2 / 5; min-height: 250px; }
+  .life-cover-total { grid-column: 1 / 6; grid-row: 3; }
+  .life-cover-topics { grid-column: 1 / 7; grid-template-columns: repeat(2,1fr); }
+  .museum-cover-bottom { grid-column: 1 / 8; }
+  .museum-persona-head { width: 100%; padding-top: 0; }
+  .museum-persona-card { left: 0; top: 23%; bottom: 112px; }
+  .museum-persona-actions { right: 0; bottom: 0; }
+}
+@media (max-height: 700px) {
+  .museum-shell .museum-scene-inner:not(.museum-inner-cover):not(.museum-inner-persona) { grid-template-rows: auto auto minmax(92px,1fr) auto auto auto; gap: 5px 10px; }
+  .museum-shell .museum-scene-inner > .museum-art-wrap { min-height: 160px; }
+  .museum-exhibit-title { font-size: 28px; }
+  .museum-bigstat-main strong { font-size: 40px; }
+  .life-stat-strip > div { padding: 5px 7px; }
+  .life-event-card { padding: 5px 7px; }
+  .life-event-card p { display: none; }
+  .museum-inner-cover .cover-art-wrap { min-height: 210px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .museum-shell .story-scroll { scroll-behavior: auto !important; }
   .museum-shell *, .museum-shell *::before, .museum-shell *::after { animation: none !important; transition: none !important; }

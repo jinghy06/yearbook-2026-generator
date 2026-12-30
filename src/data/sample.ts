@@ -2,17 +2,20 @@ import type {
   AgentEvent,
   CrossSourceLink,
   Evidence,
+  ExerciseSession,
   GitCommit,
+  LearningActivity,
   LinkMethod,
   LinkStatus,
   Project,
   Transaction,
+  Trip,
   YearbookData,
 } from '../types/yearbook';
 import { createEmptyYearbook } from './empty';
 
 export const FICTIONAL_DEMO_NOTICE =
-  '虚构演示数据：以下金额、商户、对话、提交、项目与记忆均由程序生成，仅用于演示卡片结构与口径，绝非任何真实个人的经历或事实。';
+  '虚构演示数据：以下金额、商户、对话、提交、项目、记忆、运动、旅行与学习记录均由程序生成，仅用于演示卡片结构与口径，绝非任何真实个人的经历或事实。';
 
 function iso(month: number, day: number, hour: number, minute = 0): string {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -506,6 +509,44 @@ export function createFictionalSampleYearbook(now = '2026-12-31T20:00:00+08:00')
     };
   });
 
+  const exerciseSessions: ExerciseSession[] = [
+    { id: 'exercise-jan-run', title: '河畔轻松跑（虚构）', type: 'running', date: iso(1, 7, 7, 10), durationMinutes: 36, distanceKm: 5.2, visibility: 'trusted', evidenceIds: ev('exercise-jan-run', 'manual', 'exercise') },
+    { id: 'exercise-jan-strength', title: '室内力量训练（虚构）', type: 'strength', date: iso(1, 24, 19), durationMinutes: 45, visibility: 'self', evidenceIds: ev('exercise-jan-strength', 'manual', 'exercise') },
+    { id: 'exercise-feb-ride', title: '周末河岸骑行（虚构）', type: 'cycling', date: iso(2, 8, 8, 30), durationMinutes: 70, distanceKm: 22.4, visibility: 'trusted', evidenceIds: ev('exercise-feb-ride', 'manual', 'exercise') },
+    { id: 'exercise-mar-run', title: '春日晨跑（虚构）', type: 'running', date: iso(3, 14, 6, 50), durationMinutes: 48, distanceKm: 7.5, visibility: 'public', evidenceIds: ev('exercise-mar-run', 'manual', 'exercise') },
+    { id: 'exercise-mar-swim', title: '游泳馆基础训练（虚构）', type: 'swimming', date: iso(3, 29, 18, 40), durationMinutes: 50, distanceKm: 1.6, visibility: 'self', evidenceIds: ev('exercise-mar-swim', 'manual', 'exercise') },
+    { id: 'exercise-apr-ride', title: '城市夜骑（虚构）', type: 'cycling', date: iso(4, 11, 20, 10), durationMinutes: 65, distanceKm: 20.8, visibility: 'trusted', evidenceIds: ev('exercise-apr-ride', 'manual', 'exercise') },
+    { id: 'exercise-may-hike', title: '郊外步道徒步（虚构）', type: 'hiking', date: iso(5, 3, 9), durationMinutes: 120, distanceKm: 8.6, visibility: 'public', evidenceIds: ev('exercise-may-hike', 'manual', 'exercise') },
+    { id: 'exercise-may-run', title: '节奏跑（虚构）', type: 'running', date: iso(5, 23, 7, 20), durationMinutes: 42, distanceKm: 6.8, visibility: 'trusted', evidenceIds: ev('exercise-may-run', 'manual', 'exercise') },
+    { id: 'exercise-jun-swim', title: '清晨游泳（虚构）', type: 'swimming', date: iso(6, 14, 7), durationMinutes: 55, distanceKm: 2, visibility: 'self', evidenceIds: ev('exercise-jun-swim', 'manual', 'exercise') },
+    { id: 'exercise-jul-ride', title: '环湖骑行（虚构）', type: 'cycling', date: iso(7, 5, 8, 15), durationMinutes: 95, distanceKm: 31.5, visibility: 'public', evidenceIds: ev('exercise-jul-ride', 'manual', 'exercise') },
+    { id: 'exercise-aug-hike', title: '山间徒步（虚构）', type: 'hiking', date: iso(8, 9, 8, 30), durationMinutes: 150, distanceKm: 10.2, visibility: 'trusted', evidenceIds: ev('exercise-aug-hike', 'manual', 'exercise') },
+    { id: 'exercise-aug-strength', title: '夏末力量训练（虚构）', type: 'strength', date: iso(8, 23, 19, 20), durationMinutes: 50, visibility: 'self', evidenceIds: ev('exercise-aug-strength', 'manual', 'exercise') },
+    { id: 'exercise-sep-run', title: '雨后轻松跑（虚构）', type: 'running', date: iso(9, 12, 7, 30), durationMinutes: 38, distanceKm: 5.6, visibility: 'trusted', evidenceIds: ev('exercise-sep-run', 'manual', 'exercise') },
+    { id: 'exercise-oct-ride', title: '秋日长距离骑行（虚构）', type: 'cycling', date: iso(10, 18, 8), durationMinutes: 110, distanceKm: 36, visibility: 'public', evidenceIds: ev('exercise-oct-ride', 'manual', 'exercise') },
+    { id: 'exercise-nov-swim', title: '冬前游泳训练（虚构）', type: 'swimming', date: iso(11, 8, 18, 30), durationMinutes: 45, distanceKm: 1.4, visibility: 'self', evidenceIds: ev('exercise-nov-swim', 'manual', 'exercise') },
+    { id: 'exercise-dec-run', title: '岁末慢跑（虚构）', type: 'running', date: iso(12, 20, 8, 10), durationMinutes: 52, distanceKm: 7.2, visibility: 'trusted', evidenceIds: ev('exercise-dec-run', 'manual', 'exercise') },
+  ];
+
+  const trips: Trip[] = [
+    { id: 'trip-qingdao', title: '青岛海边慢行（虚构）', destination: '青岛', startDate: '2026-04-03', endDate: '2026-04-06', visibility: 'trusted', evidenceIds: ev('trip-qingdao', 'manual', 'trip') },
+    { id: 'trip-dali', title: '大理风物小住（虚构）', destination: '大理', startDate: '2026-06-18', endDate: '2026-06-23', visibility: 'self', evidenceIds: ev('trip-dali', 'manual', 'trip') },
+    { id: 'trip-xiamen', title: '厦门岛屿漫步（虚构）', destination: '厦门', startDate: '2026-09-10', endDate: '2026-09-14', visibility: 'public', evidenceIds: ev('trip-xiamen', 'manual', 'trip') },
+    { id: 'trip-beijing', title: '北京深秋访古（虚构）', destination: '北京', startDate: '2026-11-05', endDate: '2026-11-08', visibility: 'trusted', evidenceIds: ev('trip-beijing', 'manual', 'trip') },
+  ];
+
+  const learningActivities: LearningActivity[] = [
+    { id: 'learning-jan-reading', title: '读完《置身事内》（虚构）', type: 'reading', date: iso(1, 17, 21), durationMinutes: 360, status: 'completed', visibility: 'trusted', evidenceIds: ev('learning-jan-reading', 'manual', 'learning') },
+    { id: 'learning-feb-course', title: 'TypeScript 类型体操入门（虚构）', type: 'course', date: iso(2, 21, 20), durationMinutes: 480, status: 'completed', visibility: 'self', evidenceIds: ev('learning-feb-course', 'manual', 'learning') },
+    { id: 'learning-mar-practice', title: '数据结构刷题练习（虚构）', type: 'practice', date: iso(3, 15, 19, 30), durationMinutes: 300, status: 'completed', visibility: 'trusted', evidenceIds: ev('learning-mar-practice', 'manual', 'learning') },
+    { id: 'learning-apr-reading', title: '阅读《设计中的设计》（虚构）', type: 'reading', date: iso(4, 19, 21), durationMinutes: 240, status: 'completed', visibility: 'public', evidenceIds: ev('learning-apr-reading', 'manual', 'learning') },
+    { id: 'learning-may-course', title: '数据可视化基础课程（虚构）', type: 'course', date: iso(5, 24, 20), durationMinutes: 540, status: 'completed', visibility: 'trusted', evidenceIds: ev('learning-may-course', 'manual', 'learning') },
+    { id: 'learning-jun-practice', title: '英语口语情景练习（虚构）', type: 'practice', date: iso(6, 28, 19), durationMinutes: 180, status: 'in_progress', visibility: 'self', evidenceIds: ev('learning-jun-practice', 'manual', 'learning') },
+    { id: 'learning-aug-reading', title: '阅读《纳瓦尔宝典》（虚构）', type: 'reading', date: iso(8, 16, 21), durationMinutes: 300, status: 'completed', visibility: 'trusted', evidenceIds: ev('learning-aug-reading', 'manual', 'learning') },
+    { id: 'learning-oct-course', title: '编程算法进阶课程（虚构）', type: 'course', date: iso(10, 11, 20), durationMinutes: 600, status: 'in_progress', visibility: 'self', evidenceIds: ev('learning-oct-course', 'manual', 'learning') },
+    { id: 'learning-dec-practice', title: '年度项目复盘写作（虚构）', type: 'practice', date: iso(12, 13, 20, 30), durationMinutes: 150, status: 'completed', visibility: 'trusted', evidenceIds: ev('learning-dec-practice', 'manual', 'learning') },
+  ];
+
   const links: YearbookData['links'] = [];
   const addLink = (id: string, src: string, dst: string, method: LinkMethod, status: LinkStatus, score: number, stage: CrossSourceLink['stage']) => {
     links.push({
@@ -546,6 +587,9 @@ export function createFictionalSampleYearbook(now = '2026-12-31T20:00:00+08:00')
     gitCommits,
     projects,
     memories,
+    exerciseSessions,
+    trips,
+    learningActivities,
     links,
     cardOverrides: demoCaptions.map((userText, i) => ({
       cardId: `card-${String(i + 1).padStart(2, '0')}`,

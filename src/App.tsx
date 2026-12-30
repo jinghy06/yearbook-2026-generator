@@ -104,7 +104,7 @@ export default function App({ initialState }: { initialState?: StudioState } = {
                 className="btn btn-primary btn-small"
                 onClick={() => dispatch({ type: 'return-to-story' })}
               >
-                返回 12 屏故事
+                返回年度报告
               </button>
               <button type="button" className="btn btn-secondary btn-small" onClick={handleQuickSave}>
                 导出项目 JSON 备份
@@ -129,7 +129,7 @@ export default function App({ initialState }: { initialState?: StudioState } = {
                   className="main-nav-btn story-nav-btn"
                   onClick={() => dispatch({ type: 'return-to-story' })}
                 >
-                  <span className="nav-label">← 12 屏连续故事</span>
+                  <span className="nav-label">← 年度报告</span>
                   <span className="nav-hint">回到默认上滑呈现</span>
                 </button>
                 {STUDIO_SECTIONS.map((item) => (

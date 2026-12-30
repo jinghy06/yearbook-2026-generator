@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
 import { createEmptyYearbook } from '../../src/data/empty';
 import { validateYearbookData } from '../../src/lib/import';
-import { STORY_SCENE_KEYS, type StoryOverride, type StorySceneKey } from '../../src/types/yearbook';
+import { STORY_SCENE_SPECS } from '../../src/lib/story';
+import type { StoryOverride, StorySceneKey } from '../../src/types/yearbook';
 import { EXIT_CODES, CliError } from './exitCodes';
 import { runImportCommand } from './importCommand';
 import { buildInspectReport, buildValidateReport } from './inspectValidate';
@@ -144,9 +145,15 @@ function requiredStringFlag(flags: Record<string, string | boolean>, key: string
   return value;
 }
 
+const CURRENT_SCENE_KEYS = STORY_SCENE_SPECS.map((spec) => spec.key);
+const sceneOrder = (scene: StorySceneKey): number => {
+  const index = CURRENT_SCENE_KEYS.findIndex((key) => key === scene);
+  return index < 0 ? CURRENT_SCENE_KEYS.length : index;
+};
+
 function assertScene(scene: string): StorySceneKey {
-  if (!(STORY_SCENE_KEYS as readonly string[]).includes(scene)) {
-    throw new CliError(EXIT_CODES.USAGE, 'INVALID_SCENE', `未知场景：${scene}；可选 ${STORY_SCENE_KEYS.join(' | ')}`);
+  if (!(CURRENT_SCENE_KEYS as readonly string[]).includes(scene)) {
+    throw new CliError(EXIT_CODES.USAGE, 'INVALID_SCENE', `未知场景：${scene}；可选 ${CURRENT_SCENE_KEYS.join(' | ')}`);
   }
   return scene as StorySceneKey;
 }
@@ -163,7 +170,7 @@ export function getServeHelpText(): string {
     '  --help, -h     显示本帮助并立即退出，不启动服务器',
     '  --json         启动成功后输出单行 JSON（含 url/port/host），或输出 help 的 JSON',
     '',
-    '路由：/ 实时渲染 12 屏故事（?audience=self|trusted|public），/out/... 提供已导出的静态文件；不暴露原始 yearbook.json。',
+    `路由：/ 实时渲染按数据生成的 2–${STORY_SCENE_SPECS.length} 页故事（?audience=self|trusted|public），/out/... 提供已导出的静态文件；不暴露原始 yearbook.json。`,
     '停止：Ctrl+C（SIGINT/SIGTERM），进程退出码 0。',
   ].join('\n');
 }
@@ -208,7 +215,7 @@ function buildHumanSummary(command: string, json: Record<string, unknown>): stri
     case 'photo add':
       return `已处理并添加照片（共 ${String(json.photoCount)}/3 张）：${String(json.file)}`;
     case 'validate':
-      return `校验通过：12 屏、${String(json.photoCount)} 张照片、${String(json.overrideCount)} 条改写`;
+      return `校验通过：${String(json.sceneCount)} 页、${String(json.photoCount)} 张照片、${String(json.overrideCount)} 条改写`;
     case 'render':
       return `已导出 ${String(json.format)}（${String(json.audience)}）：\n${((json.files as string[]) ?? []).map((f) => `- ${f}`).join('\n')}`;
     default:
@@ -321,7 +328,7 @@ export async function executeCli(argv: string[], options: ExecuteOptions = {}): 
         exitCode: EXIT_CODES.OK,
         command,
         json: { ok: true, command, ...report },
-        human: `12 屏概览：ready ${summary.ready}/${summary.total}；照片 ${String(report.photoCount)}/3；改写 ${String(report.overrideCount)} 条。\n下一步问题：\n${(report.nextQuestions as string[]).slice(0, 8).map((q) => `  - ${q}`).join('\n') || '  - 全部场景已就绪，可运行 validate 与 render。'}`,
+        human: `${summary.total} 页概览：ready ${summary.ready}/${summary.total}；照片 ${String(report.photoCount)}/3；改写 ${String(report.overrideCount)} 条。\n下一步问题：\n${(report.nextQuestions as string[]).slice(0, 8).map((q) => `  - ${q}`).join('\n') || '  - 全部场景已就绪，可运行 validate 与 render。'}`,
       };
     }
 
@@ -341,7 +348,7 @@ export async function executeCli(argv: string[], options: ExecuteOptions = {}): 
       const previous = before.find((o) => o.sceneId === scene);
       const filtered = before.filter((o) => o.sceneId !== scene);
       const overrides: StoryOverride[] = [...filtered, { sceneId: scene, text: text.trim() }].sort(
-        (a, b) => STORY_SCENE_KEYS.indexOf(a.sceneId) - STORY_SCENE_KEYS.indexOf(b.sceneId),
+        (a, b) => sceneOrder(a.sceneId) - sceneOrder(b.sceneId),
       );
       const candidate = { ...data, updatedAt: new Date().toISOString(), storyOverrides: overrides };
       const check = validateYearbookData(candidate);

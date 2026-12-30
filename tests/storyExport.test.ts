@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { createEmptyYearbook } from '../src/data/empty';
 import { createFictionalSampleYearbook } from '../src/data/sample';
 import { isSafeStoryPhotoSrc } from '../src/lib/import';
-import { buildStoryScenes } from '../src/lib/story';
+import { buildStoryScenes, STORY_SCENE_SPECS } from '../src/lib/story';
 import { buildStoryShowcase } from '../src/lib/storyShowcase';
 import { renderStoryHtml } from '../src/lib/storyExport';
-import { STORY_SCENE_KEYS, type StorySceneKey } from '../src/types/yearbook';
+import type { StoryScene, StorySceneKey } from '../src/types/yearbook';
 
 interface HtmlElementNode {
   kind: 'element';
@@ -112,10 +112,21 @@ function getSectionsFromTree(root: HtmlElementNode): HtmlElementNode[] {
   return descendants(root, (el) => el.tag === 'section' && hasClass(el, 'story-scene'));
 }
 
-function getSections(html: string): HtmlElementNode[] {
+function getSections(html: string, expectedScenes: readonly StoryScene[]): HtmlElementNode[] {
   const sections = getSectionsFromTree(parseHtmlDocument(html));
-  expect(sections).toHaveLength(12);
+  expect(sections).toHaveLength(expectedScenes.length);
+  expectedScenes.forEach((scene, index) => {
+    expect(sections[index].attrs['data-scene-key']).toBe(scene.id);
+    expect(sections[index].attrs.id).toBe(`scene-${scene.indexLabel}`);
+    expect(sections[index].attrs['data-story-position']).toBe(String(index));
+  });
   return sections;
+}
+
+function sectionByKey(sections: HtmlElementNode[], key: StorySceneKey): HtmlElementNode {
+  const section = sections.find((candidate) => candidate.attrs['data-scene-key'] === key);
+  expect(section, `missing scene ${key}`).toBeTruthy();
+  return section!;
 }
 
 function getMainFigure(section: HtmlElementNode): HtmlElementNode {
@@ -228,8 +239,10 @@ function expectDefaultMainVisual(section: HtmlElementNode, key: StorySceneKey, _
 }
 
 describe('renderStoryHtml museum offline HTML (CSP / privacy / self-contained)', () => {
-  it('renders a parsed 12-screen museum document with strict CSP, no scripts and no external URLs', () => {
-    const html = renderStoryHtml({ data: createFictionalSampleYearbook(), audience: 'self' });
+  it('renders every data-eligible scene with strict CSP, no scripts and no external URLs', () => {
+    const data = createFictionalSampleYearbook();
+    const expectedScenes = buildStoryScenes(data, 'self');
+    const html = renderStoryHtml({ data, audience: 'self' });
     const root = parseHtmlDocument(html);
 
     expect(html).toMatch(/^<!doctype html>/i);
@@ -244,19 +257,20 @@ describe('renderStoryHtml museum offline HTML (CSP / privacy / self-contained)',
     expect(html).toContain('prefers-reduced-motion');
 
     const sections = getSectionsFromTree(root);
-    expect(sections).toHaveLength(12);
-    STORY_SCENE_KEYS.forEach((key, index) => {
-      expect(sections[index].attrs['data-scene-key']).toBe(key);
-      expect(sections[index].attrs['data-scene']).toBe(key);
-      expect(sections[index].attrs.id).toBe(`scene-${String(index + 1).padStart(2, '0')}`);
-      expect(sections[index].attrs['aria-label']).toContain(`${index + 1}`.padStart(2, '0'));
+    expect(sections).toHaveLength(expectedScenes.length);
+    expectedScenes.forEach((scene, index) => {
+      expect(sections[index].attrs['data-scene-key']).toBe(scene.id);
+      expect(sections[index].attrs['data-scene']).toBe(scene.id);
+      expect(sections[index].attrs.id).toBe(`scene-${scene.indexLabel}`);
+      expect(sections[index].attrs['aria-label']).toContain(scene.indexLabel);
+      expect(sections[index].attrs['data-story-position']).toBe(String(index));
     });
     expect(textContent(sections[0])).toContain('年度agent报告');
     expect(textContent(sections[0])).toContain('翻开报告');
-    expect(textContent(sections[11])).toContain('年度称号');
+    expect(textContent(sectionByKey(sections, 'signature'))).toContain('年度落款');
 
     const allImgs = descendants(root, (el) => el.tag === 'img');
-    expect(allImgs.length).toBeGreaterThanOrEqual(12);
+    expect(allImgs.length).toBeGreaterThanOrEqual(expectedScenes.length);
     for (const img of allImgs) {
       expect(img.attrs.src.startsWith('data:image/')).toBe(true);
       expect(isSafeStoryPhotoSrc(img.attrs.src) || /^data:image\/webp;base64,/.test(img.attrs.src)).toBe(true);
@@ -264,37 +278,47 @@ describe('renderStoryHtml museum offline HTML (CSP / privacy / self-contained)',
   });
 
   it('embeds a WebP data URI in every scene without external assets', () => {
-    const html = renderStoryHtml({ data: createFictionalSampleYearbook(), audience: 'self' });
-    const sections = getSections(html);
-    const uris = sections.slice(0, 11).map((s) => descendants(s, (el) => el.tag === 'img' && hasClass(el, 'museum-art-img'))[0]?.attrs.src);
-    expect(uris).toHaveLength(11);
-    expect(new Set(uris).size).toBeGreaterThanOrEqual(9);
+    const data = createFictionalSampleYearbook();
+    const scenes = buildStoryScenes(data, 'self');
+    const html = renderStoryHtml({ data, audience: 'self' });
+    const sections = getSections(html, scenes);
+    const nonSignatureScenes = scenes.filter((scene) => scene.id !== 'signature');
+    const uris = nonSignatureScenes.map((scene) =>
+      descendants(sectionByKey(sections, scene.id), (el) => el.tag === 'img' && hasClass(el, 'museum-art-img'))[0]?.attrs.src,
+    );
+    expect(uris).toHaveLength(nonSignatureScenes.length);
+    expect(new Set(uris).size).toBeGreaterThanOrEqual(Math.min(9, nonSignatureScenes.length));
     for (const uri of uris) expectWebpDataUri(uri);
-    const sigImgs = descendants(sections[11], (el) => el.tag === 'img');
+    const sigImgs = descendants(sectionByKey(sections, 'signature'), (el) => el.tag === 'img');
     expect(sigImgs.length).toBeGreaterThanOrEqual(1);
     for (const im of sigImgs) expectWebpDataUri(im.attrs.src);
   });
 
-  it('matches React showcase themes, renders persona card DOM and avoids nested sections', () => {
+  it('matches React showcase themes, renders each visualization and persona card DOM, and avoids nested sections', () => {
     const data = createFictionalSampleYearbook();
     data.storyPhotos = [{ id: 'm1', src: 'data:image/png;base64,AAAA', sceneId: 'memory' }];
+    const scenes = buildStoryScenes(data, 'self');
     const html = renderStoryHtml({ data, audience: 'self' });
-    const sections = getSections(html);
+    const sections = getSections(html, scenes);
     const showcase = buildStoryShowcase(data, 'self');
     sections.forEach((sec, i) => {
       expect(hasClass(sec, `museum-theme-${showcase.scenes[i].theme}`)).toBe(true);
       expect(descendants(sec, (el) => el.tag === 'section')).toHaveLength(0);
       expect(byClass(sec, 'story-scene-inner')).toHaveLength(1);
     });
-    expect(byClass(sections[0], 'museum-cover-cta').length).toBe(1);
-    expect(byClass(sections[4], 'museum-day').length).toBe(1);
-    expect(byClass(sections[5], 'museum-footprint').length).toBe(1);
-    expect(descendants(sections[5], (el) => el.tag === 'svg').length).toBeGreaterThanOrEqual(1);
-    expect(byClass(sections[8], 'museum-rescue').length).toBe(1);
-    expect(byClass(sections[9], 'museum-project-grid').length).toBe(1);
-    expect(byClass(sections[10], 'museum-photo-card')).toHaveLength(1);
-    expect(byClass(sections[11], 'museum-persona-card')).toHaveLength(1);
-    expect(textContent(sections[11])).toContain('年度称号');
+    expect(byClass(sectionByKey(sections, 'cover'), 'museum-cover-cta')).toHaveLength(1);
+    expect(byClass(sectionByKey(sections, 'beginning'), 'life-consumption-viz')).toHaveLength(1);
+    for (const key of ['ritual', 'footprint', 'rescue'] as const) {
+      expect(byClass(sectionByKey(sections, key), 'life-activity-viz')).toHaveLength(1);
+    }
+    expect(byClass(sectionByKey(sections, 'ordinary-day'), 'life-day-viz')).toHaveLength(1);
+    expect(descendants(sectionByKey(sections, 'ordinary-day'), (el) => el.tag === 'svg')).toHaveLength(1);
+    expect(byClass(sectionByKey(sections, 'delegation'), 'life-agent-viz')).toHaveLength(1);
+    expect(byClass(sectionByKey(sections, 'keep-release'), 'life-project-grid')).toHaveLength(1);
+    expect(byClass(sectionByKey(sections, 'memory'), 'life-memory-viz')).toHaveLength(1);
+    expect(byClass(sectionByKey(sections, 'memory'), 'museum-photo-card')).toHaveLength(1);
+    expect(byClass(sectionByKey(sections, 'signature'), 'museum-persona-card')).toHaveLength(1);
+    expect(textContent(sectionByKey(sections, 'signature'))).toContain('年度落款');
   });
 
   it('labels painted visuals and user photos with safe captions', () => {
@@ -303,25 +327,29 @@ describe('renderStoryHtml museum offline HTML (CSP / privacy / self-contained)',
       { id: 'p1', src: 'data:image/png;base64,iVBORw0KGgo=', sceneId: 'cover', caption: '我家窗台 <晴天>' },
       { id: 'p2', src: 'data:image/jpeg;base64,/9j/4AAQ', sceneId: 'footprint' },
     ];
+    const scenes = buildStoryScenes(data, 'self');
     const html = renderStoryHtml({ data, audience: 'self' });
-    const sections = getSections(html);
-    expect(textContent(sections[0])).toContain('本人照片');
-    expect(textContent(sections[0])).toContain('我家窗台 <晴天>');
-    expect(textContent(sections[0])).not.toContain('<img');
-    expect(textContent(sections[5])).toContain('本人照片');
-    expect(byClass(sections[1], 'museum-photo-card')).toHaveLength(0);
-    expect(descendants(sections[1], (el) => el.tag === 'img' && hasClass(el, 'museum-art-img'))[0].attrs.alt).toContain('平面彩绘');
+    const sections = getSections(html, scenes);
+    const coverPhoto = descendants(sectionByKey(sections, 'cover'), (el) => el.tag === 'img' && el.attrs.src === 'data:image/png;base64,iVBORw0KGgo=')[0];
+    expect(coverPhoto.attrs.alt).toBe('我家窗台 <晴天>');
+    expect(textContent(sectionByKey(sections, 'cover'))).toContain('我家窗台 <晴天>');
+    expect(textContent(sectionByKey(sections, 'cover'))).not.toContain('<img');
+    expect(textContent(sectionByKey(sections, 'footprint'))).toContain('本人照片');
+    expect(byClass(sectionByKey(sections, 'beginning'), 'museum-photo-card')).toHaveLength(0);
+    expect(descendants(sectionByKey(sections, 'beginning'), (el) => el.tag === 'img' && hasClass(el, 'museum-art-img'))[0].attrs.alt).toContain('平面彩绘');
   });
 
   it('rejects SVG/HTTP user photos back to default artifact WebP and escapes photo captions', () => {
-    const data = createEmptyYearbook(2026);
+    const data = createFictionalSampleYearbook();
     data.isFictionalDemo = false;
     const scenes = buildStoryScenes(data, 'self');
-    scenes[0].photos = [
+    const cover = scenes.find((scene) => scene.id === 'cover')!;
+    const beginning = scenes.find((scene) => scene.id === 'beginning')!;
+    cover.photos = [
       { id: 'svg', src: 'data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+', sceneId: 'cover' },
       { id: 'http', src: 'https://evil.example/x.png', sceneId: 'cover' },
     ];
-    scenes[1].photos = [
+    beginning.photos = [
       { id: 'bad', src: 'data:image/svg+xml;base64,PHN2Zz4=', sceneId: 'beginning' },
       { id: 'good', src: 'data:image/png;base64,AAAA', sceneId: 'beginning', caption: '有效本地图' },
     ];
@@ -330,33 +358,39 @@ describe('renderStoryHtml museum offline HTML (CSP / privacy / self-contained)',
     const sections = getSectionsFromTree(root);
     expect(html).not.toContain('image/svg');
     expect(html).not.toContain('evil.example');
-    expectWebpDataUri(descendants(getMainFigure(sections[0]), (el) => el.tag === 'img')[0].attrs.src);
-    expect(textContent(sections[0])).not.toContain('本人照片');
-    expect(textContent(sections[1])).toContain('有效本地图');
-    expect(textContent(sections[1])).toContain('本人照片');
+    expectWebpDataUri(descendants(getMainFigure(sectionByKey(sections, 'cover')), (el) => el.tag === 'img')[0].attrs.src);
+    expect(textContent(sectionByKey(sections, 'cover'))).not.toContain('本人照片');
+    expect(textContent(sectionByKey(sections, 'beginning'))).toContain('有效本地图');
+    const safePhoto = descendants(sectionByKey(sections, 'beginning'), (el) => el.tag === 'img' && el.attrs.src === 'data:image/png;base64,AAAA')[0];
+    expect(safePhoto.attrs.alt).toBe('有效本地图');
 
-    scenes[1].photos[1].caption = '<script>alert(9)</script>';
+    beginning.photos[1].caption = '<script>alert(9)</script>';
     const withSafeCaption = renderStoryHtml({ scenes, data, audience: 'self' });
     expect(textContent(parseHtmlDocument(withSafeCaption))).toContain('<script>alert(9)</script>');
     expect(descendants(parseHtmlDocument(withSafeCaption), (el) => el.tag === 'script')).toHaveLength(0);
   });
 
-  it('keeps natural story copy, demo badges and audience-coarsened night/city moments', () => {
+  it('keeps natural dynamic story copy, demo badges and audience-coarsened private details', () => {
     const data = createFictionalSampleYearbook();
+    const scenes = buildStoryScenes(data, 'self');
     const html = renderStoryHtml({ data, audience: 'self' });
-    const sections = getSections(html);
-    expect(textContent(sections[0])).toContain('2026，和 Agent 一起走过。');
+    const sections = getSections(html, scenes);
+    for (const scene of scenes) {
+      expect(textContent(sectionByKey(sections, scene.id))).toContain(scene.headline);
+      expect(textContent(sectionByKey(sections, scene.id))).toContain('虚构演示');
+    }
     expect(html).not.toMatch(/>ready<|>degraded_cases<|>awaiting_input</);
-    expect(html).toContain('23:47');
-    expect(html).toContain('城市，被一一点亮。');
-    expect(sections[0].attrs['aria-label']).toContain('封面');
-    expect(sections[11].attrs['aria-label']).toContain('署名');
+    expect(sectionByKey(sections, 'cover').attrs['aria-label']).toContain('封面');
+    expect(sectionByKey(sections, 'signature').attrs['aria-label']).toContain('署名');
 
+    const publicScenes = buildStoryScenes(data, 'public');
     const publicHtml = renderStoryHtml({ data, audience: 'public' });
+    getSections(publicHtml, publicScenes);
     expect(publicHtml).not.toContain('23:47');
     expect(publicHtml).not.toContain('上海');
     expect(publicHtml).not.toContain('杭州');
     expect(publicHtml).not.toContain('苏州');
+    expect(publicHtml).not.toContain('把窗台上的旧杯子挪到了书桌右手边');
     expect(publicHtml).toContain('虚构');
   });
 
@@ -369,7 +403,7 @@ describe('renderStoryHtml museum offline HTML (CSP / privacy / self-contained)',
     ];
     data.storyOverrides = [{ sceneId: 'cover', text: '</style><img src=x onerror=alert(1)> "封面"' }];
     const scenes = buildStoryScenes(data, 'self');
-    scenes[1].lines.push('<script>alert(2)</script>');
+    scenes.at(-1)!.lines.push('<script>alert(2)</script>');
     const html = renderStoryHtml({ scenes, data, audience: 'self' });
     const root = parseHtmlDocument(html);
     expectNoScriptsOrExternalResources(root, html);
@@ -383,19 +417,20 @@ describe('renderStoryHtml museum offline HTML (CSP / privacy / self-contained)',
     expect(html).not.toContain('image/svg');
   });
 
-  it('strips user photos, captions and private text from public HTML while keeping all 12 artifact visuals', () => {
+  it('strips user photos, captions and private text from public HTML while keeping every public-scene artifact visual', () => {
     const data = createFictionalSampleYearbook();
     data.storyPhotos = [{ id: 'p', src: 'data:image/png;base64,AAAA', sceneId: 'cover', caption: 'PUBLIC_PHOTO_CAPTION' }];
     data.storyOverrides = [{ sceneId: 'cover', text: 'PUBLIC_OVERRIDE_CANARY' }];
-    const scenes = buildStoryScenes(data, 'self');
-    const html = renderStoryHtml({ scenes, data, audience: 'public' });
-    const sections = getSections(html);
+    const selfScenes = buildStoryScenes(data, 'self');
+    const publicScenes = buildStoryScenes(data, 'public');
+    const html = renderStoryHtml({ scenes: selfScenes, data, audience: 'public' });
+    const sections = getSections(html, publicScenes);
     expect(html).not.toContain('data:image/png;base64,AAAA');
     expect(html).not.toContain('PUBLIC_PHOTO_CAPTION');
     expect(html).not.toContain('PUBLIC_OVERRIDE_CANARY');
     expect(html).not.toContain('把窗台上的旧杯子挪到了书桌右手边');
     expect(html).not.toContain('本人照片');
-    STORY_SCENE_KEYS.forEach((key, index) => expectDefaultMainVisual(sections[index], key, true));
+    publicScenes.forEach((scene) => expectDefaultMainVisual(sectionByKey(sections, scene.id), scene.id, true));
   });
 
   it('keeps user photo privacy by audience: trusted allows image without private caption, public uses defaults', () => {
@@ -406,10 +441,12 @@ describe('renderStoryHtml museum offline HTML (CSP / privacy / self-contained)',
     expect(trusted).not.toContain('PRIVATE_CAPTION_CANARY');
     expect(trusted).toContain('本人照片');
 
+    const publicScenes = buildStoryScenes(data, 'public');
     const publicHtml = renderStoryHtml(data, 'public');
     expect(publicHtml).not.toContain('data:image/jpeg;base64,/9j/AAAA');
     expect(publicHtml).not.toContain('本人照片');
-    getSections(publicHtml).forEach((section, i) => expectDefaultMainVisual(section, STORY_SCENE_KEYS[i], true));
+    const publicSections = getSections(publicHtml, publicScenes);
+    publicScenes.forEach((scene) => expectDefaultMainVisual(sectionByKey(publicSections, scene.id), scene.id, true));
   });
 
   it('accepts (data, audience) and (scenes, audience) call forms and rebuilds non-self audiences from data', () => {
@@ -423,40 +460,56 @@ describe('renderStoryHtml museum offline HTML (CSP / privacy / self-contained)',
     const selfScenes = buildStoryScenes(data, 'self');
     expect(JSON.stringify(selfScenes)).toContain('PRIVATE_OVERRIDE');
 
-    expect(getSections(renderStoryHtml(selfScenes)).length).toBe(12);
-    expect(getSections(renderStoryHtml(data, 'public')).length).toBe(12);
+    const publicScenes = buildStoryScenes(data, 'public');
+    expect(getSections(renderStoryHtml(selfScenes), selfScenes)).toHaveLength(selfScenes.length);
+    expect(getSections(renderStoryHtml(data, 'public'), publicScenes)).toHaveLength(publicScenes.length);
 
     for (const audience of ['public', 'trusted'] as const) {
       expect(() => renderStoryHtml(selfScenes, audience)).toThrow(/data|原始数据|受众/);
       expect(() => renderStoryHtml({ scenes: selfScenes, audience })).toThrow(/data|原始数据|受众/);
     }
     const dataOutputs = [
-      renderStoryHtml(data, 'public'),
-      renderStoryHtml({ data, audience: 'public' }),
-      renderStoryHtml({ scenes: selfScenes, data, audience: 'public' }),
-      renderStoryHtml({ scenes: selfScenes, data, audience: 'trusted' }),
+      { html: renderStoryHtml(data, 'public'), audience: 'public' as const },
+      { html: renderStoryHtml({ data, audience: 'public' }), audience: 'public' as const },
+      { html: renderStoryHtml({ scenes: selfScenes, data, audience: 'public' }), audience: 'public' as const },
+      { html: renderStoryHtml({ scenes: selfScenes, data, audience: 'trusted' }), audience: 'trusted' as const },
     ];
-    for (const html of dataOutputs) {
-      expect(getSections(html)).toHaveLength(12);
+    for (const { html, audience } of dataOutputs) {
+      const expectedScenes = buildStoryScenes(data, audience);
+      expect(getSections(html, expectedScenes)).toHaveLength(expectedScenes.length);
       expect(html).not.toContain('PRIVATE_OVERRIDE');
       expect(html).not.toContain('PRIVATE_MEMORY');
       expect(html).not.toContain('23:59');
     }
   });
 
-  it('validates scenes-only calls for exactly 12 scenes in the fixed id/number order', () => {
+  it('validates scenes-only calls for 2–10 ordered, uniquely numbered scenes with cover and signature boundaries', () => {
     const selfScenes = buildStoryScenes(createFictionalSampleYearbook(), 'self');
-    expect(() => renderStoryHtml([], 'self')).toThrow(/12/);
-    expect(() => renderStoryHtml({ scenes: [], audience: 'self' })).toThrow(/12/);
-    expect(() => renderStoryHtml(selfScenes.slice(0, 11))).toThrow(/12/);
-    expect(() => renderStoryHtml({ scenes: [...selfScenes, { ...selfScenes[0] }] })).toThrow(/12/);
+    expect(selfScenes.map((scene) => scene.id)).toEqual(STORY_SCENE_SPECS.map((spec) => spec.key));
+    const minimalScenes = buildStoryScenes(createEmptyYearbook(2026), 'self');
+    expect(minimalScenes.map((scene) => scene.id)).toEqual(['cover', 'signature']);
+    expect(getSections(renderStoryHtml(minimalScenes), minimalScenes)).toHaveLength(2);
+
+    const withoutRitual = selfScenes
+      .filter((scene) => scene.id !== 'ritual')
+      .map((scene, index) => ({ ...scene, number: index + 1, indexLabel: String(index + 1).padStart(2, '0') }));
+    expect(getSections(renderStoryHtml(withoutRitual), withoutRitual)).toHaveLength(selfScenes.length - 1);
+
+    expect(() => renderStoryHtml([], 'self')).toThrow(/2–10/);
+    expect(() => renderStoryHtml({ scenes: [], audience: 'self' })).toThrow(/2–10/);
+    expect(() => renderStoryHtml(selfScenes.slice(0, 1))).toThrow(/2–10/);
+    expect(() => renderStoryHtml({ scenes: [...selfScenes, { ...selfScenes[0] }] })).toThrow(/2–10|顺序|编号/);
+    expect(() => renderStoryHtml(selfScenes.slice(0, -1))).toThrow(/封面|署名/);
+
     const swapped = [...selfScenes];
     [swapped[0], swapped[1]] = [swapped[1], swapped[0]];
-    expect(() => renderStoryHtml(swapped)).toThrow(/12|顺序|id|number/);
+    expect(() => renderStoryHtml(swapped)).toThrow(/2–10|顺序|id|number|封面|署名/);
     const wrongNumber = selfScenes.map((s, i) => (i === 2 ? { ...s, number: 9 } : s));
-    expect(() => renderStoryHtml(wrongNumber)).toThrow(/12|顺序|id|number/);
+    expect(() => renderStoryHtml(wrongNumber)).toThrow(/2–10|顺序|id|number|编号/);
     const wrongId = selfScenes.map((s, i) => (i === 0 ? { ...s, id: 'night' as const } : s));
-    expect(() => renderStoryHtml({ scenes: wrongId })).toThrow(/12|顺序|id|number/);
+    expect(() => renderStoryHtml({ scenes: wrongId })).toThrow(/2–10|顺序|id|number|封面|署名/);
+    const duplicate = selfScenes.map((scene, index) => index === 1 ? { ...scene, id: 'cover' as const } : scene);
+    expect(() => renderStoryHtml(duplicate)).toThrow(/顺序|编号/);
   });
 
   it('has non-flow demo notice, fixed outer viewport, native scroll-snap and reduced-motion rules in CSS', () => {
@@ -468,7 +521,7 @@ describe('renderStoryHtml museum offline HTML (CSP / privacy / self-contained)',
     const mains = descendants(body, (el) => el.tag === 'main');
     expect(mains).toHaveLength(1);
     const mainChildren = elementChildren(mains[0]);
-    expect(mainChildren).toHaveLength(12);
+    expect(mainChildren).toHaveLength(buildStoryScenes(data, 'self').length);
     expect(mainChildren.every((el) => el.tag === 'section' && hasClass(el, 'story-scene'))).toBe(true);
 
     const notices = descendants(body, (el) => hasClass(el, 'demo-notice'));

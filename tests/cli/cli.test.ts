@@ -16,14 +16,14 @@ import sharp from 'sharp';
 import { executeCli } from '../../scripts/cli/runner';
 import { EXIT_CODES } from '../../scripts/cli/exitCodes';
 import { startPreviewServer } from '../../scripts/cli/serve';
-import { STORY_SCENE_KEYS } from '../../src/types/yearbook';
-import { buildStoryScenes } from '../../src/lib/story';
+import { buildStoryScenes, STORY_SCENE_SPECS } from '../../src/lib/story';
 import { isSafeStoryPhotoSrc, validateYearbookData } from '../../src/lib/import';
 import type { MonthlyMemory, Project, YearbookData } from '../../src/types/yearbook';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const CLI_ENTRY = join(ROOT, 'scripts/cli/index.ts');
 const SAMPLE_DIR = join(ROOT, 'public/samples');
+const CURRENT_SCENE_KEYS = STORY_SCENE_SPECS.map((spec) => spec.key);
 const tempDirs: string[] = [];
 
 function makeTempDir(prefix = 'yearbook-cli-'): string {
@@ -142,9 +142,14 @@ describe('CLI init / agent-guide / workspace layout', () => {
       'npm run yearbook -- serve',
       '--json',
       'npx playwright install chromium',
+      `2–${STORY_SCENE_SPECS.length} 页`,
+      ...STORY_SCENE_SPECS.map((spec) => spec.key),
     ]) {
       expect(guide).toContain(token);
     }
+    expect(guide).not.toContain('默认 12 屏');
+    expect(guide).not.toContain('查看 12 屏');
+    expect(guide).not.toContain('生成 12 张');
   });
 });
 
@@ -233,8 +238,9 @@ describe('CLI import (CSV/JSON, dedupe, atomic failure, read-only sources)', () 
 });
 
 describe('CLI inspect / story overrides / validate', () => {
-  it('inspect reports all 12 scenes with ready, missing and next-question fields', async () => {
-    const { dir } = await initWorkspace();
+  it('inspect reports exactly the data-eligible scenes with ready, missing and next-question fields', async () => {
+    const { dir, dataPath } = await initWorkspace();
+    const expectedScenes = buildStoryScenes(readWorkspace(dataPath), 'self');
     const res = await executeCli(['inspect', '--dir', dir, '--json']);
     expect(res.exitCode).toBe(EXIT_CODES.OK);
     const payload = res.json as unknown as {
@@ -244,13 +250,14 @@ describe('CLI inspect / story overrides / validate', () => {
       photoCount: number;
       overrideCount: number;
     };
-    expect(payload.scenes.map((s) => s.id)).toEqual([...STORY_SCENE_KEYS]);
-    expect(payload.summary.total).toBe(12);
+    expect(payload.scenes.map((s) => s.id)).toEqual(expectedScenes.map((scene) => scene.id));
+    expect(payload.scenes.map((s) => s.number)).toEqual(expectedScenes.map((scene) => scene.number));
+    expect(payload.summary.total).toBe(expectedScenes.length);
     expect(payload.photoCount).toBe(0);
     expect(payload.overrideCount).toBe(0);
-    expect(payload.scenes[0].ready).toBe(false);
-    expect(payload.scenes[0].missing.length).toBeGreaterThan(0);
-    expect(payload.nextQuestions.length).toBeGreaterThan(0);
+    expect(payload.scenes[0].ready).toBe(expectedScenes[0].status === 'ready');
+    expect(payload.scenes[0].missing).toHaveLength(0);
+    expect(payload.nextQuestions).toHaveLength(payload.scenes.filter((scene) => scene.missing.length > 0).length);
     for (const scene of payload.scenes) {
       expect(typeof scene.ready).toBe('boolean');
       expect(Array.isArray(scene.missing)).toBe(true);
@@ -265,20 +272,23 @@ describe('CLI inspect / story overrides / validate', () => {
 
   it('story set and story reset update only storyOverrides for all valid scenes and reject invalid scenes', async () => {
     const { dir, dataPath } = await initWorkspace();
-    for (const scene of STORY_SCENE_KEYS) {
+    for (const scene of CURRENT_SCENE_KEYS) {
       const res = await executeCli(['story', 'set', '--scene', scene, '--text', `${scene} 的本人短句`, '--dir', dir, '--json']);
       expect(res.exitCode).toBe(EXIT_CODES.OK);
     }
     const withOverrides = readWorkspace(dataPath);
-    expect(withOverrides.storyOverrides).toHaveLength(12);
+    expect(withOverrides.storyOverrides).toHaveLength(CURRENT_SCENE_KEYS.length);
     const scenes = buildStoryScenes(withOverrides, 'self');
     expect(scenes[0].headline).toBe('cover 的本人短句');
     expect(buildStoryScenes(withOverrides, 'public')[0].headline).not.toBe('cover 的本人短句');
 
     const beforeInvalid = readFileSync(dataPath, 'utf8');
-    const bad = await executeCli(['story', 'set', '--scene', 'not-scene', '--text', 'x', '--dir', dir, '--json']);
-    expect(bad.exitCode).toBe(EXIT_CODES.USAGE);
-    expect(readFileSync(dataPath, 'utf8')).toBe(beforeInvalid);
+    for (const invalidScene of ['not-scene', 'night', 'objects']) {
+      const bad = await executeCli(['story', 'set', '--scene', invalidScene, '--text', 'x', '--dir', dir, '--json']);
+      expect(bad.exitCode, invalidScene).toBe(EXIT_CODES.USAGE);
+      expect(bad.json.error).toMatchObject({ code: 'INVALID_SCENE' });
+      expect(readFileSync(dataPath, 'utf8')).toBe(beforeInvalid);
+    }
 
     const reset = await executeCli(['story', 'reset', '--scene', 'cover', '--dir', dir, '--json']);
     expect(reset.exitCode).toBe(EXIT_CODES.OK);
@@ -295,11 +305,12 @@ describe('CLI inspect / story overrides / validate', () => {
     expect(clean.json).toMatchObject({
       ok: true,
       valid: true,
-      sceneCount: 12,
+      sceneCount: buildStoryScenes(readWorkspace(dataPath), 'self').length,
       photoCount: 0,
       overrideCount: 0,
     });
-    expect(clean.json.checks).toBeTruthy();
+    expect(clean.json.checks).toMatchObject({ scenes12: 'pass' });
+    expect(clean.human).toContain(`${String(clean.json.sceneCount)} 页`);
 
     const goodData = readWorkspace(dataPath);
     const darkPublicMemory: MonthlyMemory = {
@@ -369,9 +380,9 @@ describe('CLI photo add (Sharp EXIF/orientation, max 3, all scenes, non-overwrit
     const srcMeta = await sharp(srcFile).metadata();
     expect(srcMeta.exif).toBeTruthy();
 
-    const res = await executeCli(['photo', 'add', '--scene', 'night', '--file', srcFile, '--dir', dir, '--json']);
+    const res = await executeCli(['photo', 'add', '--scene', 'ritual', '--file', srcFile, '--dir', dir, '--json']);
     expect(res.exitCode, JSON.stringify(res.json)).toBe(EXIT_CODES.OK);
-    expect(res.json.scene).toBe('night');
+    expect(res.json.scene).toBe('ritual');
     expect(sha256(readFileSync(srcFile))).toBe(sha256(sourceBefore));
 
     const outPath = join(dir, String(res.json.file));
@@ -385,13 +396,13 @@ describe('CLI photo add (Sharp EXIF/orientation, max 3, all scenes, non-overwrit
 
     const data = readWorkspace(dataPath);
     expect(data.storyPhotos).toHaveLength(1);
-    expect(data.storyPhotos![0].sceneId).toBe('night');
+    expect(data.storyPhotos![0].sceneId).toBe('ritual');
     expect(isSafeStoryPhotoSrc(data.storyPhotos![0].src)).toBe(true);
     expect(data.storyPhotos![0].src.startsWith('data:image/jpeg;base64,')).toBe(true);
   });
 
-  it('supports every fixed scene key for assignment, enforces max 3 total photos atomically', async () => {
-    for (const scene of STORY_SCENE_KEYS) {
+  it('supports every current scene key for assignment, enforces max 3 total photos atomically', async () => {
+    for (const scene of CURRENT_SCENE_KEYS) {
       const { dir, dataPath } = await initWorkspace();
       const src = join(dir, 'data', `src-${scene}.png`);
       await sharp({ create: { width: 40, height: 30, channels: 3, background: '#446688' } }).png().toFile(src);
@@ -404,7 +415,7 @@ describe('CLI photo add (Sharp EXIF/orientation, max 3, all scenes, non-overwrit
     for (let i = 0; i < 3; i += 1) {
       const src = join(dir, 'data', `photo-${i}.png`);
       await sharp({ create: { width: 80, height: 60, channels: 3, background: { r: i * 40, g: 100, b: 50 } } }).png().toFile(src);
-      const res = await executeCli(['photo', 'add', '--scene', STORY_SCENE_KEYS[i], '--file', src, '--dir', dir, '--json']);
+      const res = await executeCli(['photo', 'add', '--scene', CURRENT_SCENE_KEYS[i], '--file', src, '--dir', dir, '--json']);
       expect(res.exitCode).toBe(EXIT_CODES.OK);
     }
     const before = readFileSync(dataPath, 'utf8');
@@ -424,7 +435,7 @@ describe('CLI photo add (Sharp EXIF/orientation, max 3, all scenes, non-overwrit
 });
 
 describe('CLI render (html/markdown/json), errors and machine output exit codes', () => {
-  it('renders real html (12 scenes + self-only overrides), markdown and json exports', async () => {
+  it('renders real html (data-eligible scenes + self-only overrides), markdown and json exports', async () => {
     const { dir, dataPath } = await initWorkspace();
     await executeCli(['story', 'set', '--scene', 'cover', '--text', '只属于我的封面改写', '--dir', dir]);
     const originalData = readFileSync(dataPath, 'utf8');
@@ -434,7 +445,12 @@ describe('CLI render (html/markdown/json), errors and machine output exit codes'
     expect(htmlRes.exitCode, JSON.stringify(htmlRes.json)).toBe(EXIT_CODES.OK);
     expect(htmlRes.json.files).toHaveLength(1);
     const html = readFileSync(htmlOut, 'utf8');
-    expect(html.match(/<section[^>]*data-scene-key=/g)).toHaveLength(12);
+    const expectedScenes = buildStoryScenes(readWorkspace(dataPath), 'self');
+    expect(html.match(/<section[^>]*data-scene-key=/g)).toHaveLength(expectedScenes.length);
+    for (const scene of expectedScenes) {
+      expect(html).toContain(`id="scene-${scene.indexLabel}"`);
+      expect(html).toContain(`data-scene-key="${scene.id}"`);
+    }
     expect(html).toContain('只属于我的封面改写');
     expect(html).not.toContain('src="http');
 
@@ -483,7 +499,8 @@ describe('CLI render (html/markdown/json), errors and machine output exit codes'
     const inspectProc = runNodeCli(['inspect', '--dir', dir, '--json']);
     expect(inspectProc.status).toBe(0);
     const inspectJson = JSON.parse(inspectProc.stdout);
-    expect(inspectJson.scenes).toHaveLength(12);
+    const expectedScenes = buildStoryScenes(readWorkspace(join(dir, 'yearbook.json')), 'self');
+    expect(inspectJson.scenes.map((scene: { id: string }) => scene.id)).toEqual(expectedScenes.map((scene) => scene.id));
 
     const badSceneProc = runNodeCli(['story', 'set', '--scene', 'bad', '--text', 'x', '--dir', dir, '--json']);
     expect(badSceneProc.status).toBe(EXIT_CODES.USAGE);
@@ -507,8 +524,8 @@ describe('CLI render (html/markdown/json), errors and machine output exit codes'
 });
 
 describe('CLI serve (loopback-only local preview)', () => {
-  it('binds strictly 127.0.0.1, serves 12-scene local HTML and blocks path traversal / private files', async () => {
-    const { dir } = await initWorkspace();
+  it('binds strictly 127.0.0.1, serves data-eligible local HTML and blocks path traversal / private files', async () => {
+    const { dir, dataPath } = await initWorkspace();
     const running = await startPreviewServer({ dir, port: 0 });
     try {
       const address = running.server.address();
@@ -519,7 +536,8 @@ describe('CLI serve (loopback-only local preview)', () => {
       expect(res.status).toBe(200);
       expect(res.headers.get('content-type')).toContain('text/html');
       const html = await res.text();
-      expect(html.match(/<section[^>]*data-scene-key=/g)).toHaveLength(12);
+      const expectedScenes = buildStoryScenes(readWorkspace(dataPath), 'self');
+      expect(html.match(/<section[^>]*data-scene-key=/g)).toHaveLength(expectedScenes.length);
 
       const rawJson = await fetch(new URL('/yearbook.json', running.url));
       expect(rawJson.status).toBe(404);

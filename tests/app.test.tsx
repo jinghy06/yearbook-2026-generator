@@ -14,7 +14,7 @@ function expectExclusiveView(html: string, expected: 'landing' | 'story' | 'work
   for (const key of ['landing', 'story', 'workbench'] as const) {
     expect(counts[key], `${expected} view should render ${key} count 1/0`).toBe(key === expected ? 1 : 0);
   }
-  expect(storyScenes).toBe(expected === 'story' ? 12 : 0);
+  expect(storyScenes).toBe(expected === 'story' ? 10 : 0);
 
   if (expected === 'landing') {
     expect(html).toContain('把这一年，慢慢翻一遍。');
@@ -26,7 +26,7 @@ function expectExclusiveView(html: string, expected: 'landing' | 'story' | 'work
   }
   if (expected === 'workbench') {
     expect(html).toContain('工作台主导航');
-    expect(html).toContain('返回 12 屏故事');
+    expect(html).toContain('返回年度报告');
   }
 }
 
@@ -40,12 +40,12 @@ describe('App entry and mutually exclusive story / landing / workbench views', (
     expect(html).not.toMatch(/https?:\/\/[^"']*(fonts|googleapis|analytics)/i);
   });
 
-  it('renders only StoryView (12 scenes, no landing or workbench) after enter-demo', () => {
+  it('renders only StoryView (10 scenes, no landing or workbench) after enter-demo', () => {
     const state = studioReducer(createInitialStudioState(), { type: 'enter-demo' });
     const html = renderToStaticMarkup(<App initialState={state} />);
     expectExclusiveView(html, 'story');
     expect(html).toContain('机器留痕，人来署名');
-    expect(html).toContain('01 / 12');
+    expect(html).toContain('01 / 10');
   });
 
   it('keeps landing, story and workbench mutually exclusive across reducer transitions', () => {

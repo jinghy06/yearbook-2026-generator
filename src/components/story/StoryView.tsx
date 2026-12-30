@@ -114,8 +114,8 @@ export default function StoryView({
     try {
       const { renderStoryHtml } = await import('../../lib/storyExport');
       const html = renderStoryHtml({ data, audience: 'self' });
-      downloadTextFile(`${data.year}-story-12screens-self.html`, html, 'text/html');
-      setLocalNotice('12 屏故事 HTML 已生成并下载，断网双击即可打开。');
+      downloadTextFile(`${data.year}-annual-report-self.html`, html, 'text/html');
+      setLocalNotice(`${scenes.length} 页年度报告已生成并下载。`);
       closeCatalog();
     } catch (err) {
       setStoryExportError(err instanceof Error ? err.message : String(err));
@@ -186,16 +186,16 @@ export default function StoryView({
   return (
     <div className="story-shell museum-shell" data-museum-theme={currentShowcase.theme}>
       <style>{MUSEUM_CSS}</style>
-      <a className="skip-link museum-sr-only" href={`#story-scene-${currentScene.indexLabel}`}>跳到当前展厅</a>
+      <a className="skip-link museum-sr-only" href={`#story-scene-${currentScene.indexLabel}`}>跳到当前页面</a>
 
       <div className="museum-hall">
-        <aside className="museum-side-nav museum-side-nav-left" aria-label="十二个展厅导航">
+        <aside className="museum-side-nav museum-side-nav-left" aria-label="年度报告页面导航">
           <div className="museum-brand-block">
             <div className="museum-brand-row">
               <span className="museum-seal" aria-hidden="true">留</span>
               <div>
                 <p className="museum-brand-title">年度agent报告</p>
-                <p className="museum-brand-sub">{data.year} · 人与 Agent 的这一年</p>
+                <p className="museum-brand-sub">{data.year} · 生活与创造</p>
               </div>
             </div>
           </div>
@@ -214,7 +214,7 @@ export default function StoryView({
               </li>
             ))}
           </ol>
-          <p className="museum-hall-footnote">把协作，翻成故事。</p>
+          <p className="museum-hall-footnote">这一年，具体可见。</p>
         </aside>
 
         <div className="museum-stage-frame">
@@ -251,7 +251,7 @@ export default function StoryView({
                       onChange={(event) => { scrollToIndex(Number(event.target.value), { focus: false }); closeCatalog(); }}
                     >
                       {scenes.map((scene, index) => (
-                        <option key={scene.id} value={index}>{scene.indexLabel} / 12 · {scene.title}</option>
+                        <option key={scene.id} value={index}>{scene.indexLabel} / {scenes.length} · {scene.title}</option>
                       ))}
                     </select>
                     <ul className="museum-catalog-links">
@@ -278,7 +278,7 @@ export default function StoryView({
               ref={containerRef}
               className="story-scroll museum-scroll"
               tabIndex={-1}
-              aria-label={`${data.year} 年十二屏馆藏故事`}
+              aria-label={`${data.year} 年度生活报告`}
             >
               {showcase.scenes.map((item, index) => {
                 const isCurrent = index === currentIndex;
@@ -307,7 +307,7 @@ export default function StoryView({
                   <>
                     <div className="museum-bottom-left">
                       <button type="button" className="museum-text-btn" onClick={() => setEditingId(item.scene.id)}>改写</button>
-                      <button type="button" className="museum-text-btn" onClick={() => setLabelId(item.scene.id)}>展签</button>
+                      <button type="button" className="museum-text-btn" onClick={() => setLabelId(item.scene.id)}>数据</button>
                       {isPhotoSlotScene(item.scene.id) ? (
                         <button type="button" className="museum-text-btn" onClick={() => setPhotosOpen(true)}>放照片</button>
                       ) : null}
@@ -316,7 +316,7 @@ export default function StoryView({
                       {index < scenes.length - 1 ? (
                         <span className="museum-page-cue">上滑 <span className="chev" aria-hidden="true">⌄</span></span>
                       ) : null}
-                      <span className="museum-page-cue">{item.scene.indexLabel} / 12</span>
+                      <span className="museum-page-cue">{item.scene.indexLabel} / {scenes.length}</span>
                     </div>
                   </>
                 );
@@ -342,6 +342,7 @@ export default function StoryView({
                       personaIndex={(personaCursor % personaCount) + 1}
                       resolveArt={(key) => resolveMuseumFileUrl(museumArtFile(key))}
                       resolveBadgeBg={() => resolveMuseumFileUrl(MUSEUM_BADGE_BG_FILE)}
+                      totalScenes={scenes.length}
                       actionSlot={actionSlot}
                     />
                     <span id={`story-heading-${item.scene.id}`} className="museum-sr-only">第 {item.scene.number} 屏：{item.scene.title}</span>
@@ -367,7 +368,7 @@ export default function StoryView({
 
         <aside className="museum-side-panel" aria-label="当前展厅信息与操作">
           <div className="museum-panel-card">
-            <p className="museum-panel-eyebrow">{currentScene.indexLabel} / 12</p>
+            <p className="museum-panel-eyebrow">{currentScene.indexLabel} / {scenes.length}</p>
             <h2 className="museum-panel-title">{agentExhibitTitle(currentScene.id)}</h2>
             <div className="museum-panel-tags">
               {overriddenIds.has(currentScene.id) ? <span className="museum-mini-tag">本人改写</span> : null}
@@ -375,7 +376,7 @@ export default function StoryView({
             </div>
             <div className="museum-panel-btns">
               <button type="button" className="museum-btn-gold" onClick={() => setEditingId(currentScene.id)}>改写这一句</button>
-              <button type="button" className="museum-btn-ghost" onClick={() => setLabelId(currentScene.id)}>查看展签与数据口径</button>
+              <button type="button" className="museum-btn-ghost" onClick={() => setLabelId(currentScene.id)}>查看数据</button>
               {isPhotoSlotScene(currentScene.id) ? (
                 <button type="button" className="museum-btn-ghost" onClick={() => setPhotosOpen(true)}>
                   {itemHasPhoto(data.storyPhotos, currentScene.id) ? '替换本屏本人照片' : '给本屏放一张本人照片'}
@@ -402,7 +403,7 @@ export default function StoryView({
       {storyExportError ? <div className="story-alert" role="alert">导出失败：{storyExportError}</div> : null}
 
       <div className="museum-sr-only" role="status" aria-live="polite" aria-atomic="true">
-        第 {currentIndex + 1} 屏，共 12 屏：{currentScene.title}
+        第 {currentIndex + 1} 页，共 {scenes.length} 页：{currentScene.title}
       </div>
 
       {editingShowcase ? (
@@ -437,7 +438,7 @@ export default function StoryView({
           <div className="museum-sheet" role="dialog" aria-modal="true" aria-label="展品展签与数据口径" onClick={(e) => e.stopPropagation()}>
             <div className="museum-sheet-head">
               <div>
-                <h3 className="museum-sheet-title">展签 · {labelShowcase.exhibitTitle}</h3>
+                <h3 className="museum-sheet-title">数据 · {labelShowcase.exhibitTitle}</h3>
                 <p className="museum-sheet-sub">{labelShowcase.gallery} · 标签：{labelShowcase.primaryTag} · 证据编号 {labelShowcase.scene.evidenceIds.length} 条</p>
               </div>
               <button type="button" className="museum-sheet-close" aria-label="关闭展签弹窗" onClick={() => setLabelId(null)}>×</button>
@@ -459,8 +460,7 @@ export default function StoryView({
           <div className="museum-sheet" role="dialog" aria-modal="true" aria-labelledby="story-photo-panel-title" onClick={(e) => e.stopPropagation()}>
             <div className="museum-sheet-head">
               <div>
-                <h3 className="museum-sheet-title" id="story-photo-panel-title">本人照片 · 三个特展位</h3>
-                <p className="museum-sheet-sub">分别放进序厅封面、第五展厅足迹与第十展厅记忆。仅在本地重编码为 JPEG、去除拍摄元数据，不上传。</p>
+                <h3 className="museum-sheet-title" id="story-photo-panel-title">本人照片</h3>
               </div>
               <button type="button" className="museum-sheet-close" aria-label="关闭照片面板" onClick={() => setPhotosOpen(false)}>×</button>
             </div>
@@ -471,7 +471,7 @@ export default function StoryView({
                   const busy = busySlot === slot.sceneId;
                   return (
                     <div key={slot.sceneId} className="museum-label-tag">
-                      <h4>{slot.label}（第 {slot.sceneId === 'cover' ? '01' : slot.sceneId === 'footprint' ? '06' : '11'} 屏）</h4>
+                      <h4>{slot.label}</h4>
                       {photo ? (
                         <figure className="museum-photo-slot-preview" style={{ margin: '8px 0' }}>
                           <img src={photo.src} alt={`${slot.label}预览`} style={{ width: '100%', maxHeight: 160, objectFit: 'cover', borderRadius: 8 }} />

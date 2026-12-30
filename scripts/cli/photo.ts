@@ -2,10 +2,12 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import type { StoryPhoto, StorySceneKey } from '../../src/types/yearbook';
-import { STORY_SCENE_KEYS } from '../../src/types/yearbook';
+import { STORY_SCENE_SPECS } from '../../src/lib/story';
 import { validateYearbookData } from '../../src/lib/import';
 import { EXIT_CODES, CliError } from './exitCodes';
 import { recordProtectedSource, writeYearbookAtomic, type WorkspacePaths } from './workspace';
+
+const CURRENT_SCENE_KEYS = STORY_SCENE_SPECS.map((spec) => spec.key);
 
 export async function runPhotoAddCommand(
   paths: WorkspacePaths,
@@ -13,11 +15,11 @@ export async function runPhotoAddCommand(
   fileInput: string,
   data: import('../../src/types/yearbook').YearbookData,
 ): Promise<Record<string, unknown>> {
-  if (!(STORY_SCENE_KEYS as readonly string[]).includes(sceneInput)) {
+  if (!(CURRENT_SCENE_KEYS as readonly string[]).includes(sceneInput)) {
     throw new CliError(
       EXIT_CODES.USAGE,
       'INVALID_SCENE',
-      `未知场景：${sceneInput}；可选 ${STORY_SCENE_KEYS.join(' | ')}`,
+      `未知场景：${sceneInput}；可选 ${CURRENT_SCENE_KEYS.join(' | ')}`,
     );
   }
   const sceneId = sceneInput as StorySceneKey;

@@ -7,7 +7,7 @@ import { exportProjectJson } from '../../src/lib/export';
 import { importYearbookJson, isSafeStoryPhotoSrc, validateYearbookData } from '../../src/lib/import';
 import { buildStoryScenes } from '../../src/lib/story';
 import { renderStoryHtml } from '../../src/lib/storyExport';
-import { STORY_SCENE_KEYS } from '../../src/types/yearbook';
+import { STORY_SCENE_SPECS } from '../../src/lib/story';
 import {
   applyStoryOverride,
   createInitialStudioState,
@@ -89,17 +89,17 @@ describe('story default view state and workbench switching', () => {
   });
 });
 
-describe('StoryView 12-screen structure, restraint and copy order', () => {
-  it('renders the fixed 12 scenes in canonical order with one headline and at most one supplement each', () => {
+describe('StoryView dynamic annual life structure and copy order', () => {
+  it('renders the ten demo scenes in canonical order with one headline and no supplements', () => {
     const data = createFictionalSampleYearbook();
     data.storyOverrides = [{ sceneId: 'ritual', text: '早上那杯热的，是我给自己的停顿。' }];
     data.storyPhotos = [{ id: 'p-cover', src: PNG_SRC, sceneId: 'cover', caption: '窗台' }];
     const html = renderStory(data);
 
     const sections = html.match(/<section[^>]*class="story-scene[^"]*"[\s\S]*?<\/section>/g) ?? [];
-    expect(sections).toHaveLength(12);
+    expect(sections).toHaveLength(10);
     const keys = [...html.matchAll(/<section[^>]*data-scene-key="([^"]+)"/g)].map((m) => m[1]);
-    expect(keys).toEqual([...STORY_SCENE_KEYS]);
+    expect(keys).toEqual(STORY_SCENE_SPECS.map((item) => item.key));
 
     for (const section of sections) {
       const headings = section.match(/<h[12][^>]*class="story-headline[ "]/g) ?? [];
@@ -113,13 +113,13 @@ describe('StoryView 12-screen structure, restraint and copy order', () => {
 
     expect(html).toContain('早上那杯热的，是我给自己的停顿。');
     expect(html).toContain('src="' + PNG_SRC + '"');
-    expect(html).toContain('01 / 12');
+    expect(html).toContain('01 / 10');
     expect(html).toContain('aria-live="polite"');
     expect(html).toContain('role="status"');
     expect(html).toContain('跳到第 1 屏：封面');
-    expect(html).toContain('跳到第 12 屏：署名');
+    expect(html).toContain('跳到第 10 屏：署名');
     expect(html).toContain('id="story-jump-select"');
-    expect((html.match(/aria-label="跳到第 \d+ 屏：/g) ?? [])).toHaveLength(12);
+    expect((html.match(/aria-label="跳到第 \d+ 屏：/g) ?? [])).toHaveLength(10);
     expect(html).not.toMatch(/https?:\/\//i);
     expect(html).not.toContain('dangerouslySetInnerHTML');
   });
@@ -127,8 +127,8 @@ describe('StoryView 12-screen structure, restraint and copy order', () => {
   it('shows the museum cover, single entry ticket CTA, clean gallery tags and accessible labels', () => {
     const html = renderStory();
     const sections = html.match(/<section[^>]*class="story-scene[^"]*"[\s\S]*?<\/section>/g) ?? [];
-    expect(sections).toHaveLength(12);
-    expect(sections[0]).toContain('2026，和 Agent 一起走过。');
+    expect(sections).toHaveLength(10);
+    expect(sections[0]).toContain('2026，日子有了形状。');
     expect(sections[0]).toContain('年度');
     expect(sections[0]).toContain('agent');
     expect(sections[0]).toContain('报告');
@@ -142,15 +142,14 @@ describe('StoryView 12-screen structure, restraint and copy order', () => {
       expect(section).toContain('sr-only');
     }
     expect(html).toContain('aria-label="跳到第 1 屏：封面"');
-    expect(html).toContain('aria-label="跳到第 12 屏：署名"');
+    expect(html).toContain('aria-label="跳到第 10 屏：署名"');
     expect(html).toContain('虚构演示');
   });
 
   it('keeps canonical scene order and short life-like headlines without paragraph breaks', () => {
     const scenes = buildStoryScenes(createFictionalSampleYearbook(), 'self');
     expect(scenes.map((s) => s.title)).toEqual([
-      '封面', '年初', '日常仪式', '那晚', '普通一天', '足迹',
-      '物品', 'Agent委托', '翻车救场', '留下与放下', '私人记忆', '署名',
+      '封面', '消费', '运动', '旅行', '学习', '项目', '日常', 'Agent', '生活手记', '署名',
     ]);
     for (const scene of scenes) {
       expect(scene.headline.length, `${scene.id} headline too long`).toBeLessThanOrEqual(64);
@@ -174,12 +173,12 @@ describe('per-scene override persistence and photo pipeline', () => {
     let state = { ...createInitialStudioState(), entered: true, data: createFictionalSampleYearbook() };
     state = studioReducer(state, {
       type: 'set-story-override',
-      sceneId: 'night',
-      text: '  那晚只把\n窗关好，  别的明天再说。  ',
+      sceneId: 'ritual',
+      text: '  那天只把\n窗关好，  别的明天再说。  ',
     });
     expect(state.dirty).toBe(true);
-    expect(state.data.storyOverrides).toEqual([{ sceneId: 'night', text: '那晚只把 窗关好， 别的明天再说。' }]);
-    expect(buildStoryScenes(state.data, 'self')[3].headline).toBe('那晚只把 窗关好， 别的明天再说。');
+    expect(state.data.storyOverrides).toEqual([{ sceneId: 'ritual', text: '那天只把 窗关好， 别的明天再说。' }]);
+    expect(buildStoryScenes(state.data, 'self').find((scene) => scene.id === 'ritual')?.headline).toBe('那天只把 窗关好， 别的明天再说。');
 
     const longText = '长'.repeat(150);
     const capped = applyStoryOverride(state.data, 'cover', longText);
@@ -189,9 +188,9 @@ describe('per-scene override persistence and photo pipeline', () => {
     expect(roundTrip.storyOverrides).toEqual(state.data.storyOverrides);
     expect(validateYearbookData(roundTrip).ok).toBe(true);
 
-    state = { ...state, data: applyStoryOverride(state.data, 'night', '   ') };
-    expect(state.data.storyOverrides!.some((o) => o.sceneId === 'night')).toBe(false);
-    expect(buildStoryScenes(state.data, 'self')[3].headline).not.toContain('窗关好');
+    state = { ...state, data: applyStoryOverride(state.data, 'ritual', '   ') };
+    expect(state.data.storyOverrides!.some((o) => o.sceneId === 'ritual')).toBe(false);
+    expect(buildStoryScenes(state.data, 'self').find((scene) => scene.id === 'ritual')?.headline).not.toContain('窗关好');
   });
 
   it('renders an accessible per-screen override editor form with save, reset and cancel', () => {
@@ -290,8 +289,8 @@ describe('per-scene override persistence and photo pipeline', () => {
     expect(validateYearbookData(state.data).ok).toBe(true);
     const scenes = buildStoryScenes(state.data, 'self');
     expect(scenes[0].photos.map((p) => p.id)).toEqual(['cover-p']);
-    expect(scenes[5].photos.map((p) => p.id)).toEqual(['foot-p']);
-    expect(scenes[10].photos.map((p) => p.id)).toEqual(['mem-p']);
+    expect(scenes.find((scene) => scene.id === 'footprint')?.photos.map((p) => p.id)).toEqual(['foot-p']);
+    expect(scenes.find((scene) => scene.id === 'memory')?.photos.map((p) => p.id)).toEqual(['mem-p']);
     expect(renderStory(state.data)).toContain('photo-figure');
   });
 });
@@ -341,7 +340,7 @@ describe('scroll state helpers and ExportCenter story HTML wiring', () => {
           onDispatch={noopDispatch}
         />,
       );
-      expect(html).toContain('导出 12 屏故事 HTML');
+      expect(html).toContain('导出年度报告 HTML');
       expect(html).toContain('导出独立 HTML');
       expect(html).toContain('导出 Markdown');
       expect(html).toContain('导出项目 JSON 并标记已保存');
@@ -351,7 +350,7 @@ describe('scroll state helpers and ExportCenter story HTML wiring', () => {
       expect(html).not.toMatch(/https?:\/\//i);
 
       const storyHtml = renderStoryHtml({ data, audience });
-      expect(storyHtml.match(/<section class="story-scene\b/g)).toHaveLength(12);
+      expect(storyHtml.match(/<section class="story-scene\b/g)).toHaveLength(buildStoryScenes(data, audience).length);
       expect(storyHtml).toContain("default-src 'none'");
       if (audience === 'self') {
         expect(storyHtml).toContain('PRIVATE_STORY_OVERRIDE_不应进公开版');

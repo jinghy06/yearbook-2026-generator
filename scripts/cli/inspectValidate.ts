@@ -6,51 +6,39 @@ import type { WorkspacePaths } from './workspace';
 
 const SCENE_QUESTIONS: Record<StorySceneKey, { missingLabel: string; question: string }> = {
   cover: { missingLabel: '年度基础记录（账单、Git、Agent 或记忆任一信号）', question: '今年最想从哪一类记录开始整理：账单、Git、Agent 日志，还是手动记忆？' },
-  beginning: { missingLabel: '年内“第一次”证据（首笔非刚需消费 / 第一条人类 prompt / 首个非 Bot commit）', question: '你还记得今年第一件印象深刻的小事发生在哪天、做了什么吗？' },
-  ritual: { missingLabel: '可识别的重复消费品类记录', question: '今年有没有一件经常重复的小事（如咖啡、早餐、通勤），大概从什么时候开始？' },
+  beginning: { missingLabel: '年内消费记录', question: '今年有哪些消费记录想收进年度报告？可以导入账单，或先补录一笔印象深刻的消费。' },
+  ritual: { missingLabel: '年内运动记录', question: '今年做过哪些运动？大概有哪些日期、类型或时长记录可以整理？' },
   night: { missingLabel: '年内夜间（22:00–06:00）真实动作记录', question: '有没有记得特别晚还在处理某件事的具体日期或大致月份？（只记事实，不推断睡眠）' },
   'ordinary-day': { missingLabel: '同时具备两类以上信号的日常生活日记录', question: '挑一个普通工作日或周末，那天除了花钱/敲代码/和 Agent 说话还做了什么？' },
-  footprint: { missingLabel: '明确的 Transaction.city 或 MonthlyMemory.city 城市字段', question: '今年去过的城市有哪些？没有 city 字段时我不会根据商户名猜城市，你愿意补录哪几座？' },
+  footprint: { missingLabel: '年内旅行记录', question: '今年去过哪些地方？可以补录目的地和起止日期，未记录的经历不会靠商户名猜测。' },
   objects: { missingLabel: 'durableItems 物件事件或本人 reviewVerdict 四选判词', question: '今年有没有买、修、退或转手过什么物件？回头看你会给它哪个判词？' },
   delegation: { missingLabel: '人类 Agent prompt 轮次或 permission_decision 记录', question: '今年交给 Agent 做过印象最深的一件事是什么？结果是你点头的多还是叫停的多？' },
-  rescue: { missingLabel: '工具失败 outcome=failure 与后续验证/重试记录', question: '今年 Agent 有没有哪次翻车后来被你救回来了？大概是在做什么事时？' },
+  rescue: { missingLabel: '年内学习记录', question: '今年读过什么、上过什么课或练过什么技能？还有哪些学习记录想留下？' },
   'keep-release': { missingLabel: 'projects 项目清单（可用 import --type project 导入）', question: '今年做过哪些项目？哪些想继续、哪些已经冬眠或放下？' },
   memory: { missingLabel: '未跳过（skipped≠true）的 memories 记忆原文', question: '有没有一个月或某一天，你想亲自写一句话留下来？' },
   signature: { missingLabel: '无（固定落款页）', question: '落款页已就绪，要用 story set --scene signature 写一句给自己的年度落款吗？' },
 };
 
 function sceneMissing(data: YearbookData, sceneId: StorySceneKey, status: string): string[] {
-  const nonBotHumanPrompts = data.agentEvents.filter(
-    (e) => e.kind === 'prompt' && e.inputKind !== 'tool_result' && e.inputKind !== 'system_reminder' && !e.isSidechain,
-  ).length;
   switch (sceneId) {
     case 'cover':
       return status === 'ready'
         ? []
         : ['账单 transactions、Git gitCommits、Agent agentEvents 或 memories 均为空'];
-    case 'beginning': {
-      const missing: string[] = [];
-      if (!data.transactions.some((t) => t.kind === 'purchase')) missing.push('首笔非刚需消费（purchase 且 essential=false）');
-      if (nonBotHumanPrompts === 0) missing.push('非空人类 prompt 记录');
-      if (data.gitCommits.length === 0) missing.push('非 Bot Git commit 记录');
-      return missing.length === 0 && status !== 'ready' ? [SCENE_QUESTIONS[sceneId].missingLabel] : missing;
-    }
+    case 'beginning':
     case 'ritual':
     case 'ordinary-day':
     case 'night':
     case 'objects':
+    case 'footprint':
     case 'delegation':
     case 'rescue':
     case 'memory':
       return status === 'ready' ? [] : [SCENE_QUESTIONS[sceneId].missingLabel];
-    case 'footprint': {
-      const hasCity =
-        data.transactions.some((t) => Boolean(t.city?.trim())) || data.memories.some((m) => Boolean(m.city?.trim()));
-      if (status === 'ready' && hasCity) return [];
-      return hasCity ? [] : [SCENE_QUESTIONS.footprint.missingLabel];
-    }
     case 'keep-release':
-      return data.projects.length === 0 ? [SCENE_QUESTIONS['keep-release'].missingLabel] : [];
+      return status === 'ready' && data.projects.length + data.gitCommits.length > 0
+        ? []
+        : [SCENE_QUESTIONS['keep-release'].missingLabel];
     case 'signature':
       return [];
   }
@@ -158,9 +146,28 @@ export function buildValidateReport(paths: WorkspacePaths): { report: Record<str
   if (data) {
     const scenes = buildStoryScenes(data, 'self');
     sceneCount = scenes.length;
-    const orderOk = scenes.length === 12 && scenes.every((s, i) => s.id === STORY_SCENE_SPECS[i]?.key && s.number === i + 1);
+    const sceneOrders = new Map(STORY_SCENE_SPECS.map((spec, index) => [spec.key, index]));
+    let previousOrder = -1;
+    const orderOk = scenes.length >= 2
+      && scenes.length <= STORY_SCENE_SPECS.length
+      && scenes[0]?.id === 'cover'
+      && scenes[scenes.length - 1]?.id === 'signature'
+      && scenes.every((scene, index) => {
+        const order = sceneOrders.get(scene.id);
+        const valid = order !== undefined
+          && order > previousOrder
+          && scene.number === index + 1
+          && scene.indexLabel === String(index + 1).padStart(2, '0');
+        if (order !== undefined) previousOrder = order;
+        return valid;
+      });
     if (!orderOk) {
-      add('error', 'scenes12.order', 'story', '故事场景必须恰好是按固定顺序排列的 12 屏');
+      add(
+        'error',
+        'scenes12.order',
+        'story',
+        `故事场景须为按候选顺序排列、连续编号的 2–${STORY_SCENE_SPECS.length} 页，并以封面开始、署名结束`,
+      );
     }
 
     overrideCount = data.storyOverrides?.length ?? 0;

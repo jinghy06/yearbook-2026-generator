@@ -376,7 +376,7 @@ describe('Low-risk fixes: BOM JSON, project git source flag, photo add dir/path/
     const badImage = join(inbox, 'corrupt.jpg');
     writeFileSync(badImage, 'this is definitely not a jpeg');
     const bad = await executeCli(
-      ['photo', 'add', '--scene', 'night', '--file', join('inbox', 'corrupt.jpg'), '--dir', relDir, '--json'],
+      ['photo', 'add', '--scene', 'ritual', '--file', join('inbox', 'corrupt.jpg'), '--dir', relDir, '--json'],
       { cwd: baseDir },
     );
     expect(bad.exitCode).toBe(EXIT_CODES.DATA);
