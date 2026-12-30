@@ -23,8 +23,8 @@ export default function PrintBooklet({ data, cards, audience, screenPreview }: P
   const title = audience === 'self'
     ? data.title
     : audience === 'trusted'
-      ? `${data.year} 个人合订本 · 指定朋友版`
-      : `${data.year} 个人合订本 · 公开粗粒度版`;
+      ? `${data.year} 年度agent报告 · 指定朋友版`
+      : `${data.year} 年度agent报告 · 公开粗粒度版`;
 
   return (
     <div className={`print-booklet-wrap ${screenPreview ? 'is-screen-preview' : ''}`}>

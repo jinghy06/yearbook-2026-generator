@@ -343,7 +343,7 @@ export function clearDemoForRealYearbook(data: YearbookData): YearbookData {
   return {
     ...blank,
     timeZone: data.timeZone,
-    title: `${data.year} 个人合订本`,
+    title: `${data.year} 年度agent报告`,
     createdAt: now,
     updatedAt: now,
   };

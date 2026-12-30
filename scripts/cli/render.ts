@@ -23,19 +23,21 @@ const AUDIENCES: readonly RenderAudience[] = ['self', 'trusted', 'public'];
 
 const PNG_CAPTURE_CSS = `
 html, body { height: auto !important; overflow: visible !important; }
-.story-scroll { height: auto !important; overflow: visible !important; scroll-snap-type: none !important; display: block !important; }
-.story-scene { width: 1080px !important; height: 1920px !important; min-height: 1920px !important; max-height: 1920px !important; overflow: hidden !important; margin: 0 !important; break-after: page; page-break-after: always; }
+.museum-shell, .museum-offline { height: auto !important; overflow: visible !important; }
+.story-scroll, .museum-offline .story-scroll { height: auto !important; overflow: visible !important; scroll-snap-type: none !important; display: block !important; }
+.museum-shell .story-scene, .story-scene { width: 1080px !important; height: 1920px !important; min-height: 1920px !important; max-height: 1920px !important; overflow: hidden !important; margin: 0 !important; break-after: page; page-break-after: always; }
 .story-scene:last-child { break-after: auto !important; page-break-after: auto !important; }
-.demo-notice { display: none !important; }
+.museum-offline-top, .demo-notice { display: none !important; }
 `;
 
 const A5_PRINT_CSS = `
 @page { size: 148mm 210mm; margin: 0; }
 html, body { width: 148mm !important; height: auto !important; overflow: visible !important; }
-.story-scroll { width: 148mm !important; height: auto !important; overflow: visible !important; scroll-snap-type: none !important; display: block !important; }
-.story-scene { width: 148mm !important; height: 210mm !important; min-height: 210mm !important; max-height: 210mm !important; padding: 12mm 10mm !important; overflow: hidden !important; margin: 0 !important; break-after: page; page-break-after: always; break-inside: avoid; }
+.museum-shell, .museum-offline { height: auto !important; overflow: visible !important; }
+.story-scroll, .museum-offline .story-scroll { width: 148mm !important; height: auto !important; overflow: visible !important; scroll-snap-type: none !important; display: block !important; }
+.museum-shell .story-scene, .story-scene { width: 148mm !important; height: 210mm !important; min-height: 210mm !important; max-height: 210mm !important; padding: 12mm 12mm 12mm 10mm !important; overflow: hidden !important; margin: 0 !important; break-after: page; page-break-after: always; break-inside: avoid; }
 .story-scene:last-child { break-after: auto !important; page-break-after: auto !important; }
-.demo-notice { display: none !important; }
+.museum-offline-top, .museum-scene-bottom-actions, .museum-persona-actions, .demo-notice { display: none !important; }
 `;
 
 function assertSafeOutputTarget(paths: WorkspacePaths, target: string, format: RenderFormat): void {

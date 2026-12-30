@@ -85,3 +85,12 @@ python scripts/generate-story-inline-visuals.py
 - `generate-story-inline-visuals.py` 固定以 UTF-8 + **LF** 换行写出 `src/lib/storyInlineVisuals.ts`（避免 Windows 默认 CRLF 造成全文件 diff）；其余两个脚本向终端 stdout 输出 JSON 时也强制使用 UTF-8 + LF。
 - 随机种子固定，因此在同一 Pillow/numpy/libwebp 版本下画面构图可复现；但 **WebP 编码字节数会随 Pillow / libwebp 版本变化**（已验证 Pillow 12.0.0 下重跑内联脚本与仓库中的 `storyInlineVisuals.ts` 逐字节一致）。跨版本重跑后若字节数变了，务必同步 `storyVisuals.ts` 的 `bytes` 字段并重跑第 3 步，保持映射与离线内联包一致。
 - `.asset-cache/`、`.cache/`、`.hf-cache/`、`.model-cache/`、`local-models/` 均已写入 `.gitignore`，用于本地素材下载缓存和本地模型权重缓存；请勿把这些目录里的原始大图或模型权重提交进 Git。
+
+---
+
+## 「留痕博物馆」12 屏主视觉与称号卡背景（`public/museum-art/`，2026-12 新增）
+
+- 来源：本项目通过本地 Kimi `image_generation` 插件以原创文字提示词辅助生成的 3D 器物风插画，非网络抓取图片、非 Pexels 实拍照片、非任何真实文物/品牌器物的复制。
+- 文件：12 张场景器物透明底插画（`cover`、`beginning`、`ritual`、`night`、`ordinary-day`、`footprint`、`objects`、`delegation`、`rescue`、`keep-release`、`memory`、`signature` 对应的 `.webp`）及称号卡地球金弧线背景 `badge-bg.webp`，统一由 `scripts/process-museum-art.py` 裁切输出为 960×960 WebP；原始生成 PNG 保留在 `art-src/`。
+- 离线导出：`scripts/generate-museum-inline-arts.py` 将上述 WebP 内联为 `src/lib/museumInlineArts.ts` 中的 base64 data URI，供严格 CSP、零脚本、零外链的离线故事 HTML 使用。
+- 定位与声明：与旧版 `story-visuals` 一致，这些插画属于「馆藏意象 / 意象图」，**不是用户本人实拍，也不代表用户本人的真实经历**；用户放入本人照片时才标注「本人照片」，并遵循 self / trusted / public 三级受众隔离（public 强制移除本人照片与城市名）。

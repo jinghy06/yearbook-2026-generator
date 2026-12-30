@@ -583,7 +583,7 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
       if (!topMerchant) {
         return {
           headline: '足迹这一页先留白。',
-          lines: ['没填城市，也没常去的商户，不猜你去过哪儿。'],
+          lines: [],
           status: 'awaiting_input',
         };
       }

@@ -425,7 +425,7 @@ export function renderStandaloneHtml(input: {
 
   const safeTitle = audience === 'self'
     ? input.data.title
-    : audience === 'public' ? `${input.data.year} 个人合订本 · 公开粗粒度版` : `${input.data.year} 个人合订本 · 指定朋友版`;
+    : audience === 'public' ? `${input.data.year} 年度agent报告 · 公开粗粒度版` : `${input.data.year} 年度agent报告 · 指定朋友版`;
   const safeDemoNotice = audience === 'self'
     ? input.data.demoNotice ?? '本页展示虚构演示数据，非真实个人事实。'
     : '本文件展示虚构演示数据，非真实个人事实。';
@@ -469,7 +469,7 @@ export function renderMarkdownExport(input: {
   const cards = prepareCardsForAudienceWithMemories(input.data, input.cards, audience);
   const safeTitle = audience === 'self'
     ? input.data.title
-    : audience === 'public' ? `${input.data.year} 个人合订本 · 公开粗粒度版` : `${input.data.year} 个人合订本 · 指定朋友版`;
+    : audience === 'public' ? `${input.data.year} 年度agent报告 · 公开粗粒度版` : `${input.data.year} 年度agent报告 · 指定朋友版`;
   const lines: string[] = [
     `# ${escapeMarkdown(safeTitle)}`,
     '',

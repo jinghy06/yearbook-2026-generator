@@ -17,7 +17,7 @@ export function createEmptyYearbook(year = 2026, now = '2026-12-31T23:59:59+08:0
     schemaVersion: SCHEMA_VERSION,
     datasetId: `local-${year}`,
     year,
-    title: `${year} 个人合订本`,
+    title: `${year} 年度agent报告`,
     timeZone: 'Asia/Shanghai',
     isFictionalDemo: false,
     createdAt: now,

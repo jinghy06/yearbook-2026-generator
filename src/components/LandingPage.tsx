@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { createFictionalSampleYearbook, FICTIONAL_DEMO_NOTICE } from '../data/sample';
+import { createFictionalSampleYearbook } from '../data/sample';
 import { generateStoryCards } from '../lib/cards';
 import { TextFilePicker } from './common';
 
@@ -41,9 +41,8 @@ export default function LandingPage({
   return (
     <div className="landing-page landing-page-minimal">
       <header className="landing-hero-minimal">
-        <p className="kicker">LOCAL YEARBOOK · 本地年度故事</p>
+        <p className="kicker">年度agent报告</p>
         <h1>把这一年，慢慢翻一遍。</h1>
-        <p className="slogan">机器留痕，人来署名。</p>
         <svg className="landing-rule-sketch" viewBox="0 0 320 14" width="320" height="14" aria-hidden="true" focusable="false">
           <path d="M2 8 C60 4, 118 11, 178 7 S280 5, 318 8" fill="none" />
           <circle cx="92" cy="7" r="2.5" />
@@ -55,8 +54,8 @@ export default function LandingPage({
 
       {hasSession ? (
         <div className="resume-banner" role="status">
-          <span>{dirty ? '有一份尚未导出的内存年结，修改仍保留。' : '你已有一个打开的年结。'}</span>
-          <button type="button" className="btn btn-secondary" onClick={onResume}>继续当前年结</button>
+          <span>{dirty ? '当前年度agent报告尚未导出，修改仍保留。' : '你已打开一份年度agent报告。'}</span>
+          <button type="button" className="btn btn-secondary" onClick={onResume}>继续当前报告</button>
         </div>
       ) : null}
 
@@ -72,16 +71,16 @@ export default function LandingPage({
           <article className="landing-entry">
             <span className="mono-tag">01 · 先看故事</span>
             <h2>翻一遍示例</h2>
-            <p>用虚构样本看完整 12 屏连续故事，再决定怎么写自己的。</p>
-            <p className="demo-notice-text">{FICTIONAL_DEMO_NOTICE}</p>
+            <p>查看完整 12 屏示例。</p>
+            <p className="demo-notice-text">虚构演示</p>
             <button type="button" className="btn btn-primary" onClick={onLoadDemo}>
-              加载虚构演示进入工作台（先看故事）
+              打开虚构演示
             </button>
           </article>
 
           <article className="landing-entry">
             <span className="mono-tag">02 · 从零开始</span>
-            <h2>新建空白年结</h2>
+            <h2>新建空白报告</h2>
             <p>不带任何虚构记录，从空白故事起步，之后去工作台导入 CSV。</p>
             <div className="field-group">
               <label htmlFor="blank-year" className="field-label">统计年份</label>
@@ -101,7 +100,7 @@ export default function LandingPage({
                 {yearError ? <span id="blank-year-error">{yearError}</span> : null}
               </div>
             </div>
-            <button type="button" className="btn btn-primary" onClick={submitBlank}>新建空白年结</button>
+            <button type="button" className="btn btn-primary" onClick={submitBlank}>新建空白报告</button>
           </article>
 
           <article className="landing-entry">
@@ -119,7 +118,7 @@ export default function LandingPage({
         </section>
 
         <details className="landing-card-archive">
-          <summary>查看原四幕十二卡票面目录（工作台内仍可编辑）</summary>
+          <summary>查看四幕十二卡目录</summary>
           <ol className="landing-card-archive-list">
             {previewCards.map((card) => (
               <li key={card.id}>
@@ -133,7 +132,7 @@ export default function LandingPage({
 
       <footer className="site-footer">
         <span>暖纸 · 油墨 · 朱砂 / 深绿 · 无外部资源</span>
-        <span>机器留痕，人来署名</span>
+        <span>年度agent报告</span>
       </footer>
     </div>
   );

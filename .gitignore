@@ -27,3 +27,11 @@ out/
 .hf-cache/
 .model-cache/
 local-models/
+
+# Local report artwork sources, review captures, and generated deliveries
+art-src/
+artifacts/
+preview/
+release/
+.image-jobs/
+.image-pythonw-report.txt

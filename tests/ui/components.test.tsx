@@ -67,13 +67,13 @@ describe('UI component rendering and accessibility contracts', () => {
     );
     expect(html).toContain('本地隐私承诺');
     expect(html).toContain('仅内存处理');
-    expect(html).toContain('加载虚构演示进入工作台');
-    expect(html).toContain('新建空白年结');
+    expect(html).toContain('打开虚构演示');
+    expect(html).toContain('新建空白报告');
     expect(html).toContain('选择本地项目 JSON 文件');
     expect(html).toContain('for="blank-year"');
     expect(html).toContain('role="alert"');
     expect(html).toContain('JSON 语法错误：bad');
-    expect(html).toContain('继续当前年结');
+    expect(html).toContain('继续当前报告');
     expectNoExternalResources(html);
   });
 

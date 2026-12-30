@@ -134,7 +134,7 @@ describe('story HTML export click paths lazy-load and await storyExport', () => 
       expect(source).not.toMatch(/import\s*\{[^}]*renderStoryHtml[^}]*\}\s*from\s*['"][^'"]*storyExport/);
       expect(source).toMatch(/import\(\s*['"][^'"]*lib\/storyExport['"]\s*\)/);
     }
-    expect(storyExportSource).toContain("from './storyInlineVisuals'");
+    expect(storyExportSource).toContain("from './museumInlineArts'");
     expect(storyViewSource).not.toContain('data:image/webp;base64');
     expect(exportCenterSource).not.toContain('data:image/webp;base64');
   });

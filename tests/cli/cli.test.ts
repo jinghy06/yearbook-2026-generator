@@ -434,7 +434,7 @@ describe('CLI render (html/markdown/json), errors and machine output exit codes'
     expect(htmlRes.exitCode, JSON.stringify(htmlRes.json)).toBe(EXIT_CODES.OK);
     expect(htmlRes.json.files).toHaveLength(1);
     const html = readFileSync(htmlOut, 'utf8');
-    expect(html.match(/data-scene-key=/g)).toHaveLength(12);
+    expect(html.match(/<section[^>]*data-scene-key=/g)).toHaveLength(12);
     expect(html).toContain('只属于我的封面改写');
     expect(html).not.toContain('src="http');
 
@@ -519,7 +519,7 @@ describe('CLI serve (loopback-only local preview)', () => {
       expect(res.status).toBe(200);
       expect(res.headers.get('content-type')).toContain('text/html');
       const html = await res.text();
-      expect(html.match(/data-scene-key=/g)).toHaveLength(12);
+      expect(html.match(/<section[^>]*data-scene-key=/g)).toHaveLength(12);
 
       const rawJson = await fetch(new URL('/yearbook.json', running.url));
       expect(rawJson.status).toBe(404);

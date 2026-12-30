@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import storyViewSource from '../../src/components/story/StoryView.tsx?raw';
-import useStoryScrollSource from '../../src/hooks/useStoryScroll.ts?raw';
 import { createEmptyYearbook } from '../../src/data/empty';
 import { createFictionalSampleYearbook } from '../../src/data/sample';
 import { exportProjectJson } from '../../src/lib/export';
@@ -35,8 +34,7 @@ import {
 import { getStudioCards } from '../../src/hooks/studioState';
 import { generateStoryCards } from '../../src/lib/cards';
 
-const fs = (globalThis as unknown as { process: { getBuiltinModule: (name: string) => { readFileSync: (path: URL, encoding: string) => string } } }).process.getBuiltinModule('node:fs');
-const stylesCss = fs.readFileSync(new URL('../../src/styles.css', import.meta.url), 'utf8');
+import { MUSEUM_CSS } from '../../src/lib/museumCss';
 
 const noop = () => undefined;
 const noopDispatch = (_action: StudioAction) => undefined;
@@ -100,11 +98,11 @@ describe('StoryView 12-screen structure, restraint and copy order', () => {
 
     const sections = html.match(/<section[^>]*class="story-scene[^"]*"[\s\S]*?<\/section>/g) ?? [];
     expect(sections).toHaveLength(12);
-    const keys = [...html.matchAll(/data-scene-key="([^"]+)"/g)].map((m) => m[1]);
+    const keys = [...html.matchAll(/<section[^>]*data-scene-key="([^"]+)"/g)].map((m) => m[1]);
     expect(keys).toEqual([...STORY_SCENE_KEYS]);
 
     for (const section of sections) {
-      const headings = section.match(/<h[12][^>]*class="story-headline"/g) ?? [];
+      const headings = section.match(/<h[12][^>]*class="story-headline[ "]/g) ?? [];
       const supplements = section.match(/<p class="story-supplement"/g) ?? [];
       expect(headings).toHaveLength(1);
       expect(supplements.length).toBeLessThanOrEqual(1);
@@ -126,24 +124,21 @@ describe('StoryView 12-screen structure, restraint and copy order', () => {
     expect(html).not.toContain('dangerouslySetInnerHTML');
   });
 
-  it('shows the exact cover line, one first-screen scroll cue, clean kickers and accessible labels', () => {
+  it('shows the museum cover, single entry ticket CTA, clean gallery tags and accessible labels', () => {
     const html = renderStory();
     const sections = html.match(/<section[^>]*class="story-scene[^"]*"[\s\S]*?<\/section>/g) ?? [];
     expect(sections).toHaveLength(12);
-    expect(sections[0]).toContain('你的2026，藏在一些小事里。');
-    expect(sections[0]).toContain('上滑，慢慢翻');
-    expect((html.match(/上滑，慢慢翻/g) ?? [])).toHaveLength(1);
+    expect(sections[0]).toContain('2026，和 Agent 一起走过。');
+    expect(sections[0]).toContain('年度');
+    expect(sections[0]).toContain('agent');
+    expect(sections[0]).toContain('报告');
+    expect(sections[0]).toContain('翻开报告');
+    expect(html).toContain('museum-cover-cta');
     for (const section of sections.slice(1)) {
-      expect(section).not.toContain('story-scroll-cue');
-      expect(section).not.toContain('上滑');
-      expect(section).not.toContain('继续上滑');
-    }
-    expect(html).not.toContain('继续上滑');
-    expect(html).not.toContain('NO.');
-    for (const section of sections) {
-      const kicker = section.match(/<span class="story-scene-kicker">([^<]*)<\/span>/)?.[1] ?? '';
-      expect(kicker).toMatch(/^(封面|年初|日常仪式|那晚|普通一天|足迹|物品|Agent委托|翻车救场|留下与放下|私人记忆|署名)$/);
-      expect(section).not.toMatch(/非刚需|明确批准|可验证|compact|人类轮次/);
+      expect(section).not.toContain('museum-cover-cta');
+      expect(section).not.toContain('翻开报告');
+      expect(section).not.toMatch(/不推断|不猜|非精确轨迹|口径|不预填|默认模式/);
+      expect(section).toMatch(/museum-(exhibit-title|persona-heading)/);
       expect(section).toContain('sr-only');
     }
     expect(html).toContain('aria-label="跳到第 1 屏：封面"');
@@ -164,13 +159,13 @@ describe('StoryView 12-screen structure, restraint and copy order', () => {
     }
   });
 
-  it('never uses gesture hijacking or a slide library in story scrolling source', () => {
-    expect(storyViewSource + useStoryScrollSource).not.toMatch(/addEventListener\(['"](wheel|touchstart|touchmove)/);
-    expect(useStoryScrollSource).toContain('scrollsnapchange');
-    expect(useStoryScrollSource).toContain('IntersectionObserver');
-    expect(useStoryScrollSource).toContain('container.scrollTo');
-    expect(stylesCss).toContain('scroll-snap-type: y proximity');
-    expect(stylesCss).not.toContain('@import');
+  it('uses native CSS scroll-snap inside the stage without wheel/touch hijacking', () => {
+    expect(storyViewSource).not.toMatch(/addEventListener\(['"](wheel|touchstart|touchmove)/);
+    expect(storyViewSource).toContain('container.scrollTo');
+    expect(storyViewSource).not.toContain('data:image/webp;base64');
+    expect(MUSEUM_CSS).toContain('scroll-snap-type: y mandatory');
+    expect(MUSEUM_CSS).toContain('scroll-snap-stop: always');
+    expect(MUSEUM_CSS).not.toContain('@import');
   });
 });
 

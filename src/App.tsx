@@ -60,7 +60,7 @@ export default function App({ initialState }: { initialState?: StudioState } = {
             onLoadDemo={() =>
               dispatch({
                 type: 'request-replace',
-                label: '虚构演示年结',
+                label: '虚构演示',
                 nextData: createFictionalSampleYearbook(),
                 section: 'catalog',
                 viewMode: 'story',
@@ -69,7 +69,7 @@ export default function App({ initialState }: { initialState?: StudioState } = {
             onCreateBlank={(year) =>
               dispatch({
                 type: 'request-replace',
-                label: `${year} 年空白年结`,
+                label: `${year} 年空白报告`,
                 nextData: createEmptyYearbook(year),
                 section: 'data',
                 viewMode: 'story',
@@ -86,7 +86,7 @@ export default function App({ initialState }: { initialState?: StudioState } = {
           <header className="studio-header">
             <div className="studio-header-main">
               <div>
-                <p className="kicker">YEARBOOK STUDIO · 本地年结工作台</p>
+                <p className="kicker">年度agent报告 · 本地工作台</p>
                 <h1>{state.data.title}</h1>
                 <p className="slogan-line">机器留痕，人来署名。</p>
               </div>

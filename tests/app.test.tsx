@@ -6,7 +6,7 @@ import { createInitialStudioState, studioReducer, type StudioState } from '../sr
 function expectExclusiveView(html: string, expected: 'landing' | 'story' | 'workbench') {
   const counts = {
     landing: (html.match(/class="landing-page/g) ?? []).length,
-    story: (html.match(/class="story-shell"/g) ?? []).length,
+    story: (html.match(/class="story-shell[ "]/g) ?? []).length,
     workbench: (html.match(/class="screen-app studio-shell"/g) ?? []).length,
   };
   const storyScenes = (html.match(/class="story-scene[ "]/g) ?? []).length;
@@ -18,10 +18,10 @@ function expectExclusiveView(html: string, expected: 'landing' | 'story' | 'work
 
   if (expected === 'landing') {
     expect(html).toContain('把这一年，慢慢翻一遍。');
-    expect(html).toContain('新建空白年结');
+    expect(html).toContain('新建空白报告');
   } else {
     expect(html).not.toContain('把这一年，慢慢翻一遍。');
-    expect(html).not.toContain('新建空白年结');
+    expect(html).not.toContain('新建空白报告');
     expect(html).not.toContain('加载虚构演示');
   }
   if (expected === 'workbench') {
@@ -60,7 +60,7 @@ describe('App entry and mutually exclusive story / landing / workbench views', (
     state = studioReducer(state, { type: 'back-to-landing' });
     const landingHtml = renderToStaticMarkup(<App initialState={state} />);
     expectExclusiveView(landingHtml, 'landing');
-    expect(landingHtml).toContain('继续当前年结');
+    expect(landingHtml).toContain('继续当前报告');
 
     const legacyEntered = { ...state, entered: true, viewMode: undefined };
     expectExclusiveView(renderToStaticMarkup(<App initialState={legacyEntered} />), 'story');
