@@ -2,12 +2,13 @@
 
 > **机器留痕，人来署名。**
 
-这是一个下载后即可在自己电脑上生成个人年终总结的本地网页应用。它把年度账单、AI Agent 工作记录、Git / GitHub 记录和本人手动补录整理成 **默认的 12 屏连续 H5 故事**，并保留工作台里的 **4 幕 12 张双面票卡**：
+这是一个下载后即可在自己电脑上生成个人年终总结的本地网页应用，并附带一套供 Agent 和脚本调用的**非交互命令行工具（Agent CLI，`npm run yearbook --`）**。它把年度账单、AI Agent 工作记录、Git / GitHub 记录和本人手动补录整理成 **默认的图片主导 12 屏连续 H5 故事**，并保留工作台里的 **4 幕 12 张双面票卡**：
 
-- **12 屏连续故事（默认主界面）**：封面、年初、日常仪式、那晚、普通一天、足迹、物品、Agent委托、翻车救场、留下与放下、私人记忆、署名。打开年结直接上滑翻屏，每屏可「改写这一句」，可放最多 3 张本地照片，一键下载离线故事 HTML。
+- **图片主导的 12 屏连续故事（默认主界面）**：封面、年初、日常仪式、那晚、普通一天、足迹、物品、Agent委托、翻车救场、留下与放下、私人记忆、署名。每一屏都有大画面本地视觉与独立编辑版式（满幅封面、票根主视觉、左右分栏、夜间沉浸、三联拼贴、足迹路线、物件舞台、织纹框、前后对照、项目索引、宽幅拍立得、记忆照片墙）。打开年结直接上滑翻屏，每屏可「改写这一句」，可放最多 3 张本人本地照片，一键下载内联全部视觉的离线故事 HTML。
+- **示例配图 / 意象图 ≠ 本人经历**：12 屏默认视觉由 **9 张 Pexels 授权示例照片 + 3 幅 Pillow 原创程序艺术图**组成（扩散模型尝试因权重下载失败未采用，仓库内没有 AI 照片，`isAiGenerated` 全为 `false`）。虚构演示下标 **「示例配图」**，非演示的真实/空白年结未放照片时标 **「意象图」**；它们只是情绪意象，**不是用户本人实拍，也不代表用户真实经历**。放入本人照片的屏会替换默认视觉并标 **「本人照片」**。作者、许可与裁切参数见 [`ASSET_LICENSES.md`](ASSET_LICENSES.md)。
 - **四幕双面票卡（工作台内）**：正面为几何符号、关键读数和本人一句话；背面为图例、公式与分母、核心指标、数据覆盖、未接入来源、排除项、边界与证据编号；标签分 `原始记录`、`候选关联`、`我的补录`。
 
-所有解析、计算、编辑和导出都在当前浏览器标签页的内存里完成：不上传数据、不调用外部 LLM、不加载远程字体或统计脚本，**不使用 `localStorage` / `IndexedDB` 等浏览器持久化存储**。刷新或关闭页面即清空内存，唯一正式的保存与恢复方式是**导出项目 JSON → 重新导入项目 JSON**。
+网页端所有解析、计算、编辑和导出都在当前浏览器标签页的内存里完成：不上传数据、不调用外部 LLM、不加载远程字体或统计脚本，**不使用 `localStorage` / `IndexedDB` 等浏览器持久化存储**。刷新或关闭页面即清空内存，网页端唯一正式的保存与恢复方式是**导出项目 JSON → 重新导入项目 JSON**。（CLI 工作区则以本地 `yearbook.json` 文件持久保存，见 [10. 命令行工具（Agent CLI）](#10-命令行工具agent-cli)。）
 
 机器不替你写人生意义：共现不等于因果；没有数据不等于“低谷”；金额、时间和隐私档位都由你核对后再分享。
 
@@ -24,6 +25,7 @@
 - [7. 目录结构](#7-目录结构)
 - [8. 故障排查](#8-故障排查)
 - [9. 口径与设计边界](#9-口径与设计边界)
+- [10. 命令行工具（Agent CLI）](#10-命令行工具agent-cli)
 
 ---
 
@@ -31,10 +33,13 @@
 
 ### 环境要求
 
-- **Node.js `20.19+` 或 `22.12+`**（建议直接使用较新的 22 LTS 或更新 LTS；先运行 `node -v` 确认版本）。
-- npm（随 Node.js 自带）。不需要 Python、数据库、后端服务、Docker 或任何 API Key。
+- **Node.js `20.19+` 或 `22.12+`**（`package.json` 的 `engines.node` 为 `>=20.19.0`，Vite 7 要求 Node `20.19+` 或 `22.12+`；Agent CLI 启动时也会强制检查 `>=20.19.0`，低于该版本直接退出码 1 报 `NODE_VERSION_UNSUPPORTED`。建议直接使用较新的 22 LTS 或更新 LTS；先运行 `node -v` 确认版本）。
+- npm（随 Node.js 自带）。运行网页或 CLI **不需要 Python**、数据库、后端服务、Docker 或任何 API Key（Python + Pillow 只在维护者要**重新生成仓库自带美术素材**时才需要，见 [`ASSET_LICENSES.md`](ASSET_LICENSES.md)）。
+- **图像与浏览器依赖**：`npm install` 会安装 `sharp`（dependencies，供 CLI `photo add` 处理照片）和 `playwright`（devDependencies，供 CLI `render` 导出 PNG / A5 PDF）。`render --format png` 和 `render --format a5` 还需要本机有 Playwright 的 **Chromium** 浏览器二进制，首次安装或缺失时运行 `npx playwright install chromium`（Linux 缺系统库时另需 `npx playwright install-deps chromium`）。`html` / `markdown` / `json` 导出和网页内 Canvas PNG 不需要 Playwright Chromium。
 
 如果 `node -v` 低于上述版本，请先升级 Node.js（Windows 可运行官方 LTS 安装包，或用 nvm-windows / fnm 切换），然后重新打开终端。
+
+> **只想用命令行让 Agent 生成 / 修改 / 导出年结？** 直接跳到 [10. 命令行工具（Agent CLI）](#10-命令行工具agent-cli)，完整流程为 `init` → `agent-guide` → `import` → `inspect` → `story set` / `photo add` → `validate` → `render`（本机预览用 `serve`）。
 
 ### 下载并启动开发服务器
 
@@ -129,6 +134,32 @@ M10 起，12 屏默认文案统一改成简短生活化口吻：每屏一句短�
 | 11 | `memory` | 私人记忆 | `self` 取月份最晚的一条非跳过非空记忆（标题为「M月，你写下一句：」，补充行是记忆原文；「改写这一句」覆盖该屏主标题）；`trusted` 只取通过同意的记忆；无可用记忆显示「这一页留着，等你愿意写。」；`public` 只显示固定句「有些页只留给自己。」（无补充行和覆盖宽档） |
 | 12 | `signature` | 署名 | 主标题固定「{年份}年，落款是你。」，补充行 `self` 为「这些小事怎么讲、给谁看，都由你定。」（非 `self` 为「这一版只放出适合这个范围看的内容。」）；底部另有「数据工作台」「导出中心」快捷按钮 |
 
+#### 图片主导视觉：默认视觉、示例/意象标注与本人照片替换
+
+12 屏不再只是纯文字页，而是**大图片 + 一句主文案（最多一句补充行）**的编辑版式。映射表 `src/lib/storyVisuals.ts`（`STORY_VISUALS`）为 12 个 `sceneId` 各绑定一张互不相同的本地 WebP 视觉，界面由 `src/components/story/storyEditorial.tsx` 按下面的固定版式渲染：
+
+| `sceneId` | 界面版式（`STORY_LAYOUT_BY_SCENE_KEY`） | 默认视觉内容 | 默认视觉类型 |
+|---|---|---|---|
+| `cover` | `cover-fullbleed`（封面满幅） | 窗边摊开的空白手账与笔 | Pexels 照片 |
+| `beginning` | `hero-ticket`（带票根主视觉） | 朱红圆日与深绿新芽套色版画 | Pillow 原创艺术图 |
+| `ritual` | `split-left`（左图右文分栏） | 木桌法压壶倒咖啡 | Pexels 照片 |
+| `night` | `night-immersive`（夜间暗色沉浸） | 台灯照亮深夜笔记本屏幕 | Pexels 照片 |
+| `ordinary-day` | `triptych-collage`（主图 + 两处局部裁切三联拼贴） | 白墙旁停放的单车与长影 | Pexels 照片 |
+| `footprint` | `footprint-route`（主图 + 路线节点示意） | 列车车窗、热饮与沿途风景 | Pexels 照片 |
+| `objects` | `object-stage`（物件舞台框景） | 修鞋匠修补旧鞋 | Pexels 照片 |
+| `delegation` | `weave-frame`（织纹框景） | 红绿经纬织带交织版画 | Pillow 原创艺术图 |
+| `rescue` | `before-after`（「之前 / 之后」前后对照） | 金缮修补的陶瓷瓶（同图不同裁切对照构图） | Pexels 照片 |
+| `keep-release` | `project-index`（留下 / 放下索引标签） | 一排排木抽屉 | Pexels 照片 |
+| `memory` | `polaroid-wide`（宽幅拍立得框） | 火漆封印信封与旧明信片 | Pexels 照片 |
+| `signature` | `memory-wall`（前文画面缩略照片墙 + 落款主图） | 水墨圆相与朱红印章 | Pillow 原创艺术图 |
+
+视觉加载与标注规则：
+
+- **本地双尺寸加载**：界面用 `<picture>` 在宽度 `≤760px` 时加载移动竖幅裁切、桌面加载桌面裁切（文件在 `public/story-visuals/`，URL 经 `BASE_URL` 拼接）；首屏 `eager` + `fetchpriority=high`，其余屏 `lazy` 懒加载。所有图片都在本地，无外链图片请求。
+- **徽标明确区分来源**：未放本人照片时，虚构演示（`isFictionalDemo: true`）图注徽标写 **「示例配图」**，非演示数据写 **「意象图」**（只有年初、日常仪式、物件、那晚 4 屏显示 `layout.caption` 说明文字，多数版式只显示徽标；第 12 屏照片墙下方注明前文缩略含哪些图）。这些图片是氛围意象，**不是用户本人实拍，也不代表用户真实经历**；摄影署名与完整许可见 [`ASSET_LICENSES.md`](ASSET_LICENSES.md) 和映射里的 `credit`。
+- **本人照片替换默认视觉**：某屏有 `storyPhotos` 本人照片时（取该屏第一张安全照片 `scene.photos[0]`），主视觉改用本人 JPEG/PNG data URL，徽标改为 **「本人照片」**，不再显示该默认配图的示例图注；第 12 屏照片墙也会把前文已放本人照片的屏换成本人照片缩略。注意照片只是换了画面，**屏主文案仍由账单/记忆等数据和 `storyOverrides` 决定**，不会因为放了一张照片就自动生成对应图说。
+- **纸色背景说明**：界面与导出 HTML 当前以纯色暖纸底（`#F4F0E6` 与纸卡 `#FAF7F0`）为主；仓库另附 `paper-grain-texture.webp` 纸纹素材（见 `ASSET_LICENSES.md`），它的色调噪声层可周期平铺、纤维丝边缘未做无缝环绕，当前未作为全局平铺背景挂载。
+
 #### 上滑翻屏与跳屏
 
 - **上滑 / 滚轮 / 触控板滚动**：在故事区域直接向上滑动（或向下滚动滚轮前往下一屏），容器 `overflow-y: auto` 配 `scroll-snap-type: y proximity` 纵向吸附对齐每一屏。每屏左上角标签只写屏标题（如「封面」「那晚」，不带 `NO.01 ·` 前缀）；**只有第 1 屏底部显示提示「上滑，慢慢翻」**，第 2–12 屏底部不再显示滚动提示或口号文字，直接放「改写这一句」等操作按钮。
@@ -154,7 +185,9 @@ M10 起，12 屏默认文案统一改成简短生活化口吻：每屏一句短�
   - 原图最长边压到 **1600px** 以内、JPEG 质量 `0.86`；若结果超过 6,000,000 字符，自动再降到 1200px / 质量 `0.72`；
   - 原文件超过 **25MB** 直接报错“照片原文件过大（超过 25MB），请先压缩后再选择。”；
   - 重编码过程会**剥离 EXIF 拍摄时间、定位等元数据**，全程不联网；未选照片的位置显示手绘小图形。
-- 每个已选槽位有「**移除封面照片**」等移除按钮，槽位之间互不占位（每个槽位 1 张，合计最多 3 张）。替换或移除会标 `dirty`；面板底部按钮「**导出项目 JSON 备份（含改写与照片）**」可立即下载完整项目 JSON 并把 `dirty` 清为已保存状态（回到工作台可见 `○`）。
+- **未放本人照片的屏显示默认视觉**：浏览器面板只管理上面 3 个固定槽位（`cover` / `footprint` / `memory`），空槽位预览处显示手绘小图形并提示「未选照片时显示示例配图或意象图」；故事正屏上未选照片的位置则显示上面「图片主导视觉」表里的默认视觉并带「示例配图 / 意象图」徽标，不会留空白画框。
+- 每个已选槽位有「**移除封面照片**」等移除按钮，槽位之间互不占位（每个槽位 1 张，合计最多 3 张；移除后该屏回到默认示例/意象视觉）。替换或移除会标 `dirty`；面板底部按钮「**导出项目 JSON 备份（含改写与照片）**」可立即下载完整项目 JSON 并把 `dirty` 清为已保存状态（回到工作台可见 `○`）。
+- **非界面槽位的 `sceneId`**：JSON schema 允许 `storyPhotos[].sceneId` 取 12 个 `StorySceneKey` 中的任意一个（例如 CLI `photo add --scene night ...` 可把本人照片放到第 04 屏），界面正常显示该屏主视觉替换效果，但浏览器照片面板只展示 `cover` / `footprint` / `memory` 三个槽位的卡片——放在其他屏的照片在面板计数 `照片 N/3` 里计入总数，要单独移除或替换该槽位需编辑 JSON 或用 CLI 工作区管理（CLI 同理是「先移除 `yearbook.json` 中的旧项再 `photo add`」）。同一 `sceneId` 有多张照片时主视觉取该屏第一张。
 - **手写 / Agent 生成 JSON 时注意**：JSON schema 的 `storyPhotos[].src` 只接受 `data:image/png;base64,...` 或 `data:image/jpeg;base64,...` 两种前缀（**不接受** `data:image/webp`、外链 `https://...`、本地路径或 SVG），数组最多 3 项且 `id` 唯一。通过界面选择 WebP 照片没问题，因为界面已转成 JPEG。
 
 #### 故事 HTML 导出（与旧导出的关系）
@@ -166,12 +199,12 @@ M10 起，12 屏默认文案统一改成简短生活化口吻：每屏一句短�
 | 故事顶栏「**下载故事 HTML**」（窄屏「下载 HTML」） | `${year}-story-12screens-self.html` | **固定 `self`**，含本人 `storyOverrides` 改写与照片（如有 `caption` 也显示） |
 | 工作台「导出中心」→「**12 屏故事 HTML**」面板 → 按钮「**导出 12 屏故事 HTML**」（位于导出受众面板正下方） | `${year}-story-12screens-${audience}.html`（如 `2026-story-12screens-public.html`） | 按上方「第一步：选择导出受众」所选档位重建 12 屏（规则见下表） |
 
-故事 HTML 的共同特性：单文件自包含内联 CSS、**无 `<script>`**、纵向 `scroll-snap` 排版（`public` 同样保持固定 12 屏与顺序），`<title>` 为 `${year} 年度故事 · ${year}年度小事（${audienceLabel}）`（如 `2026 年度故事 · 2026年度小事（私享本地版）`）；页面内与界面一致——不带 `NO.xx` 屏标和每屏底部状态行，只有第 1 屏底部渲染「上滑，慢慢翻」。带 CSP `default-src 'none'; style-src 'unsafe-inline'; img-src data:; object-src 'none'; base-uri 'none'; form-action 'none'` 和 `<meta name="referrer" content="no-referrer">`，断网双击即可打开，内嵌照片为 `data:` URL 无需联网。
+故事 HTML 的共同特性：单文件自包含内联 CSS、**无 `<script>`**、纵向 `scroll-snap` 排版（`public` 同样保持固定 12 屏与顺序、与界面一致的图片主导编辑版式），`<title>` 为 `${year} 年度故事 · ${year}年度小事（${audienceLabel}）`（如 `2026 年度故事 · 2026年度小事（私享本地版）`；三档 `audienceLabel` 分别为 `私享本地版` / `指定朋友版` / `公网粗粒度版`）。页面内与界面一致：每屏左上角写屏标题，演示数据另有「虚构演示」标记、`self` 改写屏有「本人改写」标签；每屏右下角显示静态页码 `NN / 12`，只有第 1 屏底部渲染「上滑，慢慢翻」，没有任何可点击导出/改写按钮。**12 屏默认视觉不会丢失**：`renderStoryHtml` 把 `src/lib/storyInlineVisuals.ts` 中预压缩的桌面/移动/缩略三档 WebP 以 `data:image/webp;base64,...` 内联（由 `scripts/generate-story-inline-visuals.py` 生成），所以单文件约 1.2MB 量级（随本人照片大小浮动），断网双击即可打开。带 CSP `default-src 'none'; style-src 'unsafe-inline'; img-src data:; object-src 'none'; base-uri 'none'; form-action 'none'` 和 `<meta name="referrer" content="no-referrer">`，所有图片都是 `data:` URL，不发任何网络请求。
 
 | 内容 | 故事 `self` | 故事 `trusted` | 故事 `public` |
 |---|---|---|---|
-| `storyOverrides` 本人改写 | **采用**（非空白改写替换主标题） | 忽略，用 `trusted` 默认粗化标题 | 忽略，用 `public` 默认粗化标题 |
-| `storyPhotos` 照片 | 显示，附 `caption` 图注 | **保留照片**（img-src data: 内嵌），但不输出 `caption`（alt 固定为“年度故事照片”） | **全部剥离** |
+| 未放本人照片屏的默认视觉 | 内联 WebP 示例/意象视觉，徽标「示例配图」（演示）或「意象图」（非演示） | 同左，内联默认视觉与「示例配图 / 意象图」徽标 | 同左：剥离本人照片后回退显示默认视觉与「示例配图 / 意象图」徽标，不是纯文字空页 |
+| `storyPhotos` 本人照片 | 显示并替换对应屏默认视觉，徽标「本人照片」，附 `caption` 图注 | **保留本人照片像素**（JPEG/PNG data URI 内嵌）并标「本人照片」，但**不输出 `caption`**（alt 为「`<屏标题>` · 本人本地照片」） | **全部剥离**，不内嵌本人照片（回退到该屏默认视觉） |
 | 日期、时刻与地点 | 精确到日、夜间精确到 `HH:mm`；列非敏感商户名与城市名（演示为「12月18日，23:47。你还在和Agent改东西。」） | 日期粗到月份、时刻粗为时段词（如 `12月 · 晚上`、`早上`）；消费商户换成品类或统称“夜里的开销”；**城市名仍列出**（前 3 座） | 日期粗到季度与时段宽档（如 `第4季度 · 夜间`）；城市只报座数不报名字；消费只写「日常开销」「有一笔日常开销」 |
 | 轮次、批准、救回等计数 | 精确次数/轮数 | **保留精确轮次与批准/拒绝/失败/救回计数**（如 25 轮、24 次、12 次） | 转为宽档（如 `10–49 轮`）或不写具体计数 |
 | 记忆正文 | 第 11 屏显示 `self` 记忆原文 | 第 11 屏只取 `trusted` 合格记忆原文 | 第 11 屏只出固定句「有些页只留给自己。」，无正文也无覆盖宽档 |
@@ -491,8 +524,13 @@ M10 起，12 屏默认文案统一改成简短生活化口吻：每屏一句短�
 | `npm run dev` | `vite --host 127.0.0.1` | 启动开发服务器（支持热更新），默认 `http://127.0.0.1:5173` |
 | `npm run build` | `tsc --noEmit && vite build` | 先做 TypeScript 类型检查（不产出 `.js`），再用 Vite 构建到 `dist/`，`sourcemap: false` |
 | `npm run preview` | `vite preview --host 127.0.0.1` | 本地预览生产构建产物（需先 `npm run build`），默认 `http://127.0.0.1:4173` |
-| `npm test` | `vitest run` | 一次性运行全部 Vitest 测试并退出（Node 环境 + React SSR/DOM 组件测试），适合验收与 CI |
+| `npm test` | `vitest run` | 一次性运行全部 Vitest 测试并退出（Node 环境 + React SSR/DOM 组件测试 + CLI 单元/集成测试 + 文档静态检查），适合验收与 CI |
 | `npm run test:watch`（附加） | `vitest` | 开发时监听文件变化反复跑测试；验收请用上面的 `npm test` |
+| `npm run yearbook -- <命令>` | `tsx scripts/cli/index.ts` | 非交互 Agent CLI：初始化、导入、检查、改写、加照片、校验、导出 HTML/Markdown/JSON/PNG/A5、本机预览；完整参数见 [10. 命令行工具（Agent CLI）](#10-命令行工具agent-cli) |
+| `npm run generate:story-inline`（素材维护） | `python scripts/generate-story-inline-visuals.py` | 用 Python + Pillow 重新生成离线故事 HTML 用的内联压缩 WebP 模块 `src/lib/storyInlineVisuals.ts`（日常构建/运行网页无需执行，直接 `npm run build` 即可） |
+
+> - 仓库根目录的 `.npmrc` 设有 `loglevel=silent`：`npm run yearbook -- ... --json` 的 stdout 不会混入 npm banner，可直接 `JSON.parse`。
+> - 首次安装依赖请用普通 `npm install`（不要加 `--ignore-scripts`），以便 `sharp` 完成原生绑定安装；若需要 CLI 的 PNG / A5 导出，再执行一次 `npx playwright install chromium` 确保 Chromium 就位。
 
 ### 生产构建与预览
 
@@ -501,10 +539,10 @@ npm run build
 npm run preview
 ```
 
-- 构建成功后 `dist/` 是纯静态网站，包含 `index.html`、`assets/`（JS/CSS，不生成 sourcemap）以及从 `public/` 原样复制的 `samples/` 样例目录和 `agent-yearbook-prompt.md`。
+- 构建成功后 `dist/` 是纯静态网站，包含 `index.html`、`assets/`（JS/CSS，不生成 sourcemap）以及从 `public/` 原样复制的 `story-visuals/`（12 屏本地默认视觉 WebP）、`samples/` 样例目录和 `agent-yearbook-prompt.md`。
 - 用 `npm run preview` 本地检查生产包；若 4173 被占用，Vite 会提示改用其他端口（或加参数指定端口，见故障排查），以终端输出为准。
 - **不要把带有私人数据的构建产物部署到公网**。本项目构建出的静态壳本身只内嵌了 `src/data/sample.ts` 里的虚构演示代码，真实用户数据只在浏览器内存中由用户自己导入；但你若把私人 JSON 放进 `public/` 或写进代码，构建后就会随静态文件公开下载。即使只公开托管空壳，服务器若允许任何人访问，任何人都能下载 `public/samples/` 下的公开样例（它们本来就是虚构公开样例，无隐私风险）。
-- `npm test` 覆盖：JSON/CSV 导入与严格类型校验（含旧 JSON 无 story 字段兼容、`city` 与 `storyPhotos`/`storyOverrides` 校验）、金额与严格双腿转账配对、Agent 与 Git 指标、十二卡生成与白名单受众投影、12 屏故事场景构建与 `renderStoryHtml` 三受众导出、卡片 HTML/Markdown 导出转义与离线 CSP、分享卡绘图、React 工作台与 12 屏故事交互（改写、照片、跳屏、视图互斥）、演示与真实 CSV 隔离、`whoAlias` 同意门控、原生确认框、零持久化存储/零网络 API 与 A5 打印规则。
+- `npm test` 覆盖：JSON/CSV 导入与严格类型校验（含旧 JSON 无 story 字段兼容、`city` 与 `storyPhotos`/`storyOverrides` 校验）、金额与严格双腿转账配对、Agent 与 Git 指标、十二卡生成与白名单受众投影、图片主导 12 屏场景构建与 `renderStoryHtml` 三受众导出（含内联 WebP 与徽标规则）、卡片 HTML/Markdown 导出转义与离线 CSP、分享卡绘图、React 工作台与 12 屏故事交互（版式与徽标、改写、照片替换、跳屏、视图互斥）、CLI 命令/安全边界/渲染格式、演示与真实 CSV 隔离、`whoAlias` 同意门控、原生确认框、零持久化存储/零网络 API 与 A5 打印规则，以及文档静态检查（`tests/storyVisuals.test.ts` 检查视觉映射与 `ASSET_LICENSES.md` 许可完整性，`tests/story.test.ts` 检查 `agent-yearbook-prompt.md` 结构，`tests/docs.test.ts` 检查 README 的 CLI 命令/退出码/隐私约束与相对文件链接、`.gitignore` 缓存忽略规则和生成脚本换行约定）。
 
 ---
 
@@ -530,9 +568,12 @@ npm run preview
 
 - 文件：[`public/agent-yearbook-prompt.md`](public/agent-yearbook-prompt.md)；dev / preview 启动后的直接访问 URL 为 `http://127.0.0.1:5173/agent-yearbook-prompt.md`（不在 `/samples/` 子路径下）。
 - 用法：打开文件复制全文发给你自己的 Agent，让它按指令从你的账单、Agent 日志和 Git 记录里提取草稿，核对后再导入本页面（或直接在工作台「数据工作台」导入整理好的三类 CSV / 项目 JSON）。
+- **如果 Agent 准备用 CLI 而不是网页**：让它运行 `npm run yearbook -- agent-guide --dir <工作区目录>`，会在该目录写出 `agent-guide.md`——它把这份提取指令全文与 CLI 工作区约定、字段/`null`/本人确认规则、完整 `npm run yearbook --` 流程、依赖安装和退出码合并成一份文档。提示词里也已写明：默认 12 屏自带 Pexels 示例照片与 Pillow 原创艺术图，只是标「示例配图 / 意象图」的情绪意象，不能冒充本人照片或本人经历写入 `storyPhotos`。
 - 指令已覆盖 8 类故事素材（年初与仪式、那晚、普通一天、足迹 `city` 与商户回退、物品与复议、Agent 委托与救场、代码项目归因、`MonthlyMemory` 记忆 + 最多 3 张 `storyPhotos` + 每屏 `storyOverrides`）以及证据编号、缺口留白、夜间不推断“还没睡”、隐私档位与本人确认规则。它运行在应用外部：Agent 生成的文件仍需通过本项目的 `importYearbookJson` 严格校验，**可选字段为 `null` 时必须先省略该键再保存为 JSON**，照片只接受本地重编码后的 PNG/JPEG data URL。
 
-> - `yearbook-demo.json` 与三份 CSV 是两套各自完整的示例，ID 体系不同（例如演示里的提交哈希与 `commits.csv` 不同）。如果你先清空演示再导入这三份 CSV，它们会组成一个连贯的小型真实流程练习集；但不要把它们再追加进虚构演示——工作台本身也会阻止这种混用。
+> - `yearbook-demo.json` 与三份 CSV 是两套各自完整的示例，ID 体系不同（例如演示里的提交哈希与 `commits.csv` 不同）。如果你先清空演示再导入这三份 CSV，它们会组成一个连贯的小型真实流程练习集；但不要把它们再追加进虚构演示——网页工作台本身也会阻止这种混用。
+
+**样例再导出与导入复核（当前仓库状态）**：`yearbook-demo.json` 与最新 `createFictionalSampleYearbook()`、`yearbook-blank.json` 与最新 `createEmptyYearbook(2026, '2026-12-31T23:59:59+08:00')` 已逐字段比对一致（因此保留原文件，未做无意义的重写），两份文件都通过 `importYearbookJson` 严格 schema 校验；三份带数据 CSV 也分别通过 `parseTransactionsCsv`（36 行）、`parseAgentEventsCsv`（185 行）、`parseGitCommitsCsv`（19 行）解析验证可导入，三个纯表头模板同样合法。用 Agent CLI 试跑这三份 CSV 时，`init` 新建的工作区 `isFictionalDemo` 为 `false`，可直接导入（见 [10. 命令行工具（Agent CLI）](#10-命令行工具agent-cli) 的完整示例）。
 > - 上面写的 `5173` 是开发服务器默认端口；如果你正在运行 `npm run preview`，请把 URL 端口换成终端里 preview 实际打印的端口（默认 4173）。工作台的界面内没有“一键下载 README 文件”的按钮，样例文件通过上面链接或文件选择框本地读取。
 
 ---
@@ -1060,7 +1101,7 @@ sha,repoId,authorName,authorEmail,authorLogin,authorTs,committerTs,pushTs,parent
 - **纯内存计算**：导入的 CSV 和 JSON 通过浏览器本地 `File.text()` 读取，在当前标签页的 JS 内存里解析、校验、计算和渲染；下载时本地构造 `Blob` 和 `URL.createObjectURL` 触发浏览器保存，随后撤销 URL。
 - **不使用浏览器持久化存储**：代码不写 `localStorage`、`IndexedDB`（也不写 `sessionStorage` 做自动存档）。这是为了减少浏览器残留副本，代价是**刷新、关闭标签页或浏览器崩溃后，未导出的修改全部丢失**。`dirty` 标记只是内存里的状态，刷新后不会替你找回文件。
 - **零上传、零第三方请求**：代码里不调用网络上传 API、不接外部 LLM 总结、不加载外部字体或统计脚本；现有测试专门断言源码与产物不含持久化存储 API、网络请求 API、外部 URL 和原始 HTML 注入。字体使用本机系统字体回退栈（Noto Sans SC / 思源黑体 / 苹方 / 微软雅黑等），不同电脑字形略有差异属正常。
-- **显式保存方式**：唯一完整的保存方式是把「**项目 JSON**」下载到本地（顶栏「导出项目 JSON 备份」或导出中心「导出项目 JSON 并标记已保存」，文件名 `${year}-yearbook-project.json`）。**项目 JSON 是未按受众删减的完整档案**，包含所有明细、内部证据定位符、隐藏卡覆盖和全部补录——请放在代码仓库目录之外（如私人移动硬盘或受限目录），不要提交进 Git，不要直接发给别人或传网盘公开链接。
+- **显式保存方式**：唯一完整的保存方式是把「**项目 JSON**」下载到本地（顶栏「导出项目 JSON 备份」或导出中心「导出项目 JSON 并标记已保存」，文件名 `${year}-yearbook-project.json`）。**项目 JSON 是未按受众删减的完整档案**，包含所有明细、内部证据定位符、隐藏卡覆盖和全部补录——请放在代码仓库目录之外（如私人移动硬盘或受限目录），不要提交进 Git，不要直接发给别人或传网盘公开链接。使用 CLI 时，`render --format json` 直接只允许 `--audience self`（传 `trusted`/`public` 会以退出码 2 `JSON_AUDIENCE_RESTRICTED` 拒绝），且 CLI 工作区的 `yearbook.json` 本身就是完整明文档案，同样不能外发。
 - **独立 HTML 的离线安全边界**：两种离线 HTML（卡片版 `renderStandaloneHtml`、12 屏故事版 `renderStoryHtml`）都使用内联 CSS、无 `<script>`，并带 `referrer: no-referrer`。卡片版 CSP 为 `default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'`；故事版 CSP 为 `default-src 'none'; style-src 'unsafe-inline'; img-src data:; object-src 'none'; base-uri 'none'; form-action 'none'`（同样允许 `data:` 内嵌照片，字体走系统字体回退）。它们断网双击都能打开且不会向外发请求；但 **`self` 档卡片 HTML 印着精确金额、商户和证据编号，`self` 档故事 HTML 印着精确日期/时刻、非敏感商户名、城市、记忆正文、改写与照片（两者都不适合外发）**，只应在本机打开。照片以 base64 `data:` 字符串直接内嵌在文件里，项目 JSON 含照片时体积也会明显增大（单张 JPEG data URL 上限约 6MB 量级），请妥善保管本地备份。你可以在浏览器 DevTools → Network 面板观察加载过程：除本机静态资源（dev/preview 模式下）外不应出现外部域请求。
 
 ### 6.2 三道门要分清：卡片 `privacy`、记忆 `visibility` 与导出 `audience`
@@ -1115,6 +1156,7 @@ sha,repoId,authorName,authorEmail,authorLogin,authorTs,committerTs,pushTs,parent
 - [ ] **本机路径与身份**：`/Users/...`、`C:\Users\...`、电脑用户名、真实姓名、手机号、邮箱、内网 IP 是否已清掉？在导出文件上用编辑器 `Ctrl+F` 搜索一遍（项目 JSON 不要分享，分享的是投影后的成品）。
 - [ ] **他人代号与同意**：每一条准备给 `trusted` 看的记忆，若涉及具体他人，`whoAlias` 是否如实填写、`bystanderConsent` 是否已征得本人同意并勾选？`whoAlias` 留空的记忆，正文和 `sensory` 里是否真的没有指向具体人的描述？
 - [ ] **暗卡与隐藏**：暗卡 `visibility` 是否保持 `self`？不想进任何导出的卡片是否在卡片编辑页设为「隐藏此卡（不进导出）」？（隐藏卡仍留在本地项目 JSON 里，再次备份项目 JSON 时记得这是私享档案。）
+  - 若成品来自 CLI：`trusted` 故事 HTML 同样内嵌本人照片像素（无图注）；`self` 故事 HTML 与任何项目 JSON 一样只适合本人本地保管；`serve` 预览页不要暴露给本机以外的人访问（虽然代码只绑 `127.0.0.1`，也不要自行做端口转发到公网）。
 - [ ] **最终成品全检**：
   - **HTML（含 12 屏故事 HTML 与卡片 HTML）**：浏览器离线打开通读每一屏/正背面，并用文本编辑器打开 `.html` 源码搜索未放行关键词；确认里面没有你自己的秘密（即使有 CSP，也不能保护文件内写死的文本不被读取）。故事 `trusted` 版额外检查内嵌的 3 张照片画面是否适合朋友看。
   - **Markdown**：粘贴到笔记软件前先通读一遍。
@@ -1129,15 +1171,18 @@ sha,repoId,authorName,authorEmail,authorLogin,authorTs,committerTs,pushTs,parent
 
 ```text
 .
-├── README.md                         # 本使用说明、操作路径与字段参考
-├── package.json / package-lock.json  # npm 脚本与锁定依赖
+├── README.md                         # 本使用说明、CLI 手册、操作路径与字段参考
+├── ASSET_LICENSES.md                 # 9 张 Pexels 照片 + 3 幅 Pillow 艺术图 + 纸纹来源与许可清单
+├── package.json / package-lock.json  # npm 脚本（含 yearbook CLI）与锁定依赖（sharp、playwright、tsx）
+├── .npmrc                            # loglevel=silent（保证 npm run yearbook -- --json stdout 纯净）
 ├── tsconfig.json / tsconfig.node.json
 ├── vite.config.ts                    # Vite / Vitest 配置（127.0.0.1、关闭 sourcemap）
 ├── index.html                        # 页面入口 HTML
 ├── 2026个人年终总结项目计划.md        # 原始设计计划与口径来源
-├── .gitignore                        # 忽略 node_modules、dist、私人原始快照目录等
+├── .gitignore                        # 忽略 node_modules、dist、work/、.asset-cache/、本地模型缓存等
 ├── public/
-│   ├── agent-yearbook-prompt.md      # 复制给外部 Agent 的年度故事提取指令（复制到 dist 根目录）
+│   ├── agent-yearbook-prompt.md      # 复制给外部 Agent 的提取指令；也内嵌进 CLI 生成的 agent-guide.md
+│   ├── story-visuals/                # 12 屏默认视觉本地 WebP（桌面/移动双尺寸）与纸纹素材（复制到 dist/story-visuals）
 │   └── samples/                      # 公开的虚构样例与纯表头模板（会被复制到 dist/samples）
 │       ├── yearbook-demo.json        # 最新 createFictionalSampleYearbook 导出（含 storyPhotos/storyOverrides）
 │       ├── yearbook-blank.json       # 最新 createEmptyYearbook(2026) 导出
@@ -1148,17 +1193,23 @@ sha,repoId,authorName,authorEmail,authorLogin,authorTs,committerTs,pushTs,parent
 │           ├── transactions-template.csv
 │           ├── agent-events-template.csv
 │           └── commits-template.csv
+├── scripts/
+│   ├── cli/                          # Agent CLI（tsx 运行）：index/runner/workspace/importCommand/inspectValidate/guide/photo/render/serve/exitCodes
+│   ├── generate-story-art.py         # Pillow + numpy 原创 3 幅艺术图与纸纹生成（CC0）
+│   ├── process-story-photos.py       # Pexels 授权照片下载缓存（.asset-cache/originals）与 WebP 裁切
+│   └── generate-story-inline-visuals.py # 生成离线 HTML 内联压缩 WebP 模块（UTF-8 + LF）
 ├── src/
 │   ├── main.tsx                      # React 挂载入口
 │   ├── App.tsx                       # 首页/12 屏故事/工作台三视图互斥切换、顶栏、错误框、确认框与隐藏打印册挂载
-│   ├── styles.css                    # 暖纸油墨样式、12 屏 scroll-snap 布局、响应式与 @page A5 打印样式
+│   ├── styles.css                    # 暖纸油墨样式、图片主导 12 屏版式与 scroll-snap、响应式与 @page A5 打印样式
 │   ├── components/
 │   │   ├── LandingPage.tsx           # 首页三入口（演示先看故事/新建空白/导入 JSON）、本地隐私承诺与继续当前年结
 │   │   ├── story/
 │   │   │   ├── StoryView.tsx         # 默认 12 屏故事：上滑吸附、顶栏三按钮、照片面板、逐屏改写与下载故事 HTML
+│   │   │   ├── storyEditorial.tsx    # 12 种图片主导编辑版式、响应式 picture、示例/意象/本人照片徽标
 │   │   │   ├── StoryOverrideEditor.tsx # 单屏 120 字改写表单（保存改写/恢复默认文案/取消）
 │   │   │   ├── storyPhotos.ts        # 3 个照片槽位与本地 Canvas 重编码（≤1600px、≤25MB、去 EXIF）
-│   │   │   └── storyMotifs.tsx       # 12 屏与未选照片槽位的手绘 SVG 小图形
+│   │   │   └── storyMotifs.tsx       # 12 屏与未选照片槽位的手绘 SVG 小图形（票贴/装饰点缀）
 │   │   ├── CatalogView.tsx           # 四幕十二卡目录、四格口径摘要、隐藏/恢复入口
 │   │   ├── CardStudio.tsx            # 单卡正背面预览、翻卡与键盘切卡、本人正文/隐私/隐藏编辑
 │   │   ├── DataWorkbench.tsx         # 标题年份时区、归因参数、项目 JSON 覆盖导入、三类 CSV 合并与来源表
@@ -1186,15 +1237,18 @@ sha,repoId,authorName,authorEmail,authorLogin,authorTs,committerTs,pushTs,parent
 │       ├── links.ts                  # 跨源 triageScore 权重、候选排序、实虚线规则与证据链
 │       ├── cards.ts                  # 四幕十二卡规格、项目六态、记忆同意过滤与卡片生成器
 │       ├── story.ts                  # buildStoryScenes：固定 12 屏文案、夜间/足迹回退、受众粗化与改写/照片映射
-│       ├── storyExport.ts            # renderStoryHtml：离线自包含 12 屏 H5（内联 CSS、严格 CSP、无脚本）
+│       ├── storyVisuals.ts           # 12 屏默认视觉与纸纹元数据、摄影署名与示例图注映射（9 Pexels + 3 Pillow）
+│       ├── storyInlineVisuals.ts     # 自动生成的离线内联 WebP data URI 包（勿手改，用脚本重生成）
+│       ├── storyExport.ts            # renderStoryHtml：图片主导离线自包含 12 屏 H5（内联 WebP、严格 CSP、无脚本）
 │       ├── export.ts                 # 卡片受众白名单投影、卡片 HTML/Markdown 渲染与 JSON 导出、Blob 下载
 │       └── shareCard.ts              # 1080×1920 Canvas 分享卡绘制与 PNG Blob 导出
-├── tests/                            # 核心单元测试（import/finance/agent/git/cards/story/storyExport/export/shareCard/factory/app）
-│   └── ui/                           # 工作台与故事交互、状态机、记忆导出、同意门控与组件测试
-└── dist/                             # 运行 npm run build 后生成（不入库），含 index.html、assets、samples 和 agent-yearbook-prompt.md
+├── tests/                            # 核心单元测试（import/finance/agent/git/cards/story/storyVisuals/storyExport/export/shareCard/factory/app/docs）
+│   ├── cli/                          # Agent CLI 命令、渲染格式与安全边界测试
+│   └── ui/                           # 工作台与故事交互（含图片版式/徽标）、状态机、记忆导出、同意门控与组件测试
+└── dist/                             # 运行 npm run build 后生成（不入库），含 index.html、assets、story-visuals、samples 和 agent-yearbook-prompt.md
 ```
 
-`.gitignore` 已经帮你忽略了 `inbox/`、`work/`、`normalized/`、`private-facts/`、`out/`、`*.sqlite`、`*.sqlite3`、`.env` 等常见本地数据文件，但 `.gitignore` 只是防误提交的第一道线，不能代替你检查 `git status` 和仓库内容。
+`.gitignore` 已经帮你忽略了 `node_modules/`、`dist/`、`work/`、`inbox/`、`normalized/`、`private-facts/`、`out/`、`*.sqlite`、`*.sqlite3`、`.env`，以及本地素材下载缓存与模型缓存目录（`.asset-cache/`、`.cache/`、`.hf-cache/`、`.model-cache/`、`local-models/`）。CLI 示例工作区放在 `./work/yearbook` 这类路径下会被 `work/` 规则忽略，但 `.gitignore` 只是防误提交的第一道线，不能代替你检查 `git status` 和仓库内容。
 
 ---
 
@@ -1243,6 +1297,15 @@ sha,repoId,authorName,authorEmail,authorLogin,authorTs,committerTs,pushTs,parent
 - **点了「在屏幕上预览 A5 版式」没有弹出打印窗口**：这个按钮本来只负责在网页上显示/收起 A5 预览面板。要导出 PDF 请点同一张卡片上方的「**打印 / 另存为 A5 PDF**」（它调用 `window.print()`）。屏幕预览和打印用的是同一个组件与同一投影，内容一致。
 - **打印出来是 A4、没背景色或卡片被切断**：① 打印对话框里确认纸张为 **A5**、方向**纵向**（代码 `@page` 已声明 `size: A5 portrait; margin: 10mm;`，但某些系统打印机对话框仍保留上次手动选的 A4）；② 页边距优先选「默认」让 CSS 的 10mm 生效；③ 勾选「背景图形」；④ 翻一遍打印预览。若某张卡内容（尤其是卡 12 塞满 12 条长记忆时）超过单页可用高度，`break-inside: avoid` 也无法阻止超高元素分页，适当精简该月正文或分次导出。
 
+### 8.5 Agent CLI 常见问题
+
+- **CLI 导出 PNG 或 A5 报退出码 5 / `PLAYWRIGHT_UNAVAILABLE`**：不是数据错误，是本机缺 Playwright 包或 Chromium 浏览器二进制。在仓库根目录执行 `npm install` 与 `npx playwright install chromium`（Linux 另加 `npx playwright install-deps chromium`）后重跑；不要拿空文件或截图替代验收。
+- **`photo add` 报退出码 3 `PHOTO_LIMIT`（已有 3 张）**：全工作区 `storyPhotos` 总数上限 3 张（不是每屏 3 张）。CLI 没有单独的 `photo remove` 子命令：请先编辑工作区 `yearbook.json`，从 `storyPhotos` 数组删除要替换的那一项（保持合法 JSON），再执行 `photo add`；删除旧项后残留的 `photos/*.jpg` 文件不会被 CLI 自动清理，可手动删除确认不再使用的 jpg。
+- **`import --type project` 传入了网页导出的项目 JSON，结果报错或导不进**：`--type project` 只接收项目档案 `projects` 的数组、单个 Project 对象或 `{"projects":[...]}`（或项目子集文件），不接收整份 `YearbookData` 备份。要恢复整份备份，先用 `init` 建好目标工作区，再用这份完整备份 JSON 内容替换其中的 `yearbook.json` 文件并运行 `validate` 确认通过，或用网页界面导入。
+- **`render --format json --audience public` 失败退出码 2**：这是刻意的保护（`JSON_AUDIENCE_RESTRICTED`）。JSON 是含暗卡、未同意记忆、隐藏卡和全部照片的完整未裁剪备份，仅允许 `--audience self`；对外给朋友/公网请导出 `html` 或 `markdown` 的对应受众版本。
+- **`--out` 报 `UNSAFE_OUT_PATH`（退出码 2）**：`--out` 不能指向或进入 `yearbook.json`、`agent-guide.md`、`data/`、`photos/`、已导入的源 CSV/JSON 或照片原图（大小写变体、`..` 穿越和符号链接同样被拦截）；`png` 的 `--out` 也不能与工作区根目录、`data/` 或 `photos/` 重叠。改用默认输出（`<dir>/out/...`）或 `--out` 指向独立的导出目录。
+- **更完整的命令参数、路径解析规则与退出码表**：见下节 [10. 命令行工具（Agent CLI）](#10-命令行工具agent-cli)。
+
 ---
 
 ## 9. 口径与设计边界
@@ -1257,3 +1320,229 @@ sha,repoId,authorName,authorEmail,authorLogin,authorTs,committerTs,pushTs,parent
 6. **尾标与名单决定证据强度，未知就保留未知**：`ci_bot` 剔除出归因分母；名单外的提交归 `unknown`，不写成“纯人类”；`Co-authored-by` 只影响协作尾标子统计（且尾标可漏写、可手填、可被 squash 丢弃）。不发布缺乏逐行可靠链路的“AI 代码行占比”。PR 未接入时明确标数据缺口，不把 0 个 PR 当成 0 贡献。
 7. **不推断敏感事实、不做因果断言**：不从医院/药房、鲜花/殡葬、房租、转账金额或深夜提交推断疾病、怀孕、丧亲、分手、孝心、懒惰或 burnout；默认描述为“同期出现 / 记录相邻”，机器不替人写“因为 / 所以 / 导致”的人生故事。落到 12 屏故事就是：夜间只从 `22:00`–`05:59` 的合格记录里陈述最晚一次真实动作的时间（全年无夜间记录时宁可留白或说明“最晚记录在白天”，绝不写“还没睡”、不猜几点睡）；地点优先用显式 `city`、没有再退到常去商户，绝不猜城市；普通一天避开敏感日与异常峰值日；缺数据就留白，不拿 0 冒充低谷。
 8. **人是最后的署名者**：候选关联可「同一事」「仅重合」「分摊或改归属」「拒绝并隐藏」并可撤销；项目可冬眠、光荣放下或 `not_planned` 合理关闭，没有烂尾羞辱榜；月度记忆可写、可跳过（不画低谷）、可删除回待补录、可留不挂证据的暗卡；卡片正文、隐私和隐藏完全由你决定。
+
+
+---
+
+## 10. 命令行工具（Agent CLI）
+
+CLI 入口是 `scripts/cli/index.ts`，统一通过 **`npm run yearbook -- <命令> [参数]`** 运行（`package.json` 中脚本为 `tsx scripts/cli/index.ts`，直接用 TypeScript 源码执行，不需要先 `npm run build`）。它专为 Agent 和脚本设计：
+
+- **完全非交互**：不会弹确认框、不等待键盘输入、不自动猜测缺失值；参数不合法或数据不合格直接以非零退出码和明确错误码结束。
+- **复用核心逻辑**：导入解析、schema 校验、12 屏文案生成、受众隐私投影、`renderStoryHtml` 离线故事 HTML 生成与网页端同源，不另造一套口径。
+- **本地文件工作区**：与网页「刷新即清空内存」不同，CLI 把工作区持久化在你指定的本地目录 `yearbook.json` 中（原子写入：先写临时文件再重命名替换）。CLI 本身不访问网络、不调用外部 LLM，也不修改你导入的原始 CSV/JSON 或照片源文件。
+
+### 10.1 环境要求、Sharp 与 Playwright 安装
+
+1. **Node.js 版本**：CLI 要求 **Node.js `>= 20.19.0`**（`package.json` `engines.node` 同为 `>=20.19.0`；启动时会自检 `process.versions.node`，不满足时退出码 `1`、错误码 `NODE_VERSION_UNSUPPORTED`）。跑 Vite 网页开发/构建要求 Node `20.19+` 或 `22.12+`，因此建议直接用 `22.12+` 或更新 LTS。本仓库当前在 Node 24 上测试验证。
+2. **安装 Sharp 与 Playwright**：在仓库根目录运行 **`npm install`**（严格按锁文件用 `npm ci`）：
+   - **`sharp`**（`^0.35.6`）在 `dependencies` 里，随 `npm install` 安装官方预编译二进制，供 `photo add` 使用。不要加 `--ignore-scripts`；如果换架构或二进制损坏导致 `photo add` 报 `SHARP_UNAVAILABLE`（退出码 `5`），在仓库根目录重跑 `npm install sharp` 修复。
+   - **`playwright`**（`1.60.0`）在 `devDependencies` 里（生产环境若用 `npm install --omit=dev` 会漏掉它，CLI 渲染机请用完整 `npm install`）。npm 包装好后还需确保 Chromium 浏览器二进制存在，显式执行：
+     ```bash
+     npx playwright install chromium
+     # Linux 若缺系统共享库，再执行（需系统包管理权限）：
+     # npx playwright install-deps chromium
+     ```
+   - **只有 `render --format png` 和 `render --format a5` 需要 Chromium**：CLI 用 Playwright 自带的无头 Chromium 渲染（不依赖系统 Chrome，也不需要先 `npm run build` 或启动 Vite）。缺包、缺浏览器二进制或缺系统库时统一以**退出码 `5`**、错误码 `PLAYWRIGHT_UNAVAILABLE` 失败并打印安装指引，绝不输出假图或空 PDF。
+   - `init`、`agent-guide`、`import`、`inspect`、`story`、`validate`、`serve` 以及 `render --format html|markdown|json` **都不需要 Chromium**。
+
+3. **运行目录与 `--prefix`**：
+   - 推荐在仓库根目录执行：`npm run yearbook -- <命令> ...`。
+   - 人不在仓库目录时，用 `npm --prefix <仓库根绝对路径> run yearbook -- <命令> ...`（本命令已验证可用，且会读取仓库 `.npmrc` 保持 `--json` 输出纯净），此时建议 `--dir`、`--file`、`--out` 全部使用绝对路径。
+   - **相对路径解析差异（重要）**：
+     - `--dir`：相对当前终端工作目录（cwd）解析，默认 `.`（当前目录）。
+     - `import` 和 `photo add` 的 `--file`：先按当前 cwd 解析；该路径不存在时，再回退按工作区 `--dir` 拼接解析。
+     - `render` 的 `--out`：**始终相对当前 cwd 解析，不会自动拼到 `--dir` 下**；要放进工作区请写 `./work/yearbook/out/...` 或省略 `--out` 用默认输出目录。
+
+### 10.2 工作区目录结构与文件保护
+
+执行 `init` 后，工作区 `<dir>` 的结构为：
+
+```text
+<dir>/
+├── yearbook.json                  # 唯一数据源（YearbookData，schemaVersion=1，isFictionalDemo=false）
+├── agent-guide.md                 # 提取规则 + CLI 手册（init 缺失时自动写入；agent-guide 可刷新）
+├── data/                          # 建议放原始 CSV/JSON 草稿；含保护清单 .protected-sources.json
+├── photos/                        # photo add 重编码后输出的 JPEG（原图不动，这里只放新副本）
+└── out/                           # render 默认导出目录
+```
+
+- **源文件只读保护**：`import --file` 与 `photo add --file` 只读源文件，从不修改、移动或覆盖原件。成功导入/添加后，CLI 会把源文件的规范化绝对路径记录到 `<dir>/data/.protected-sources.json`，供后续 `render --out` 做防覆盖检查（大小写变体、符号链接 realpath、硬链接 inode、`..` 路径穿越都会被识别）。
+  - 该清单属于**本地受信任元数据**：删除 `data/` 目录会一并删掉这份外部源文件清单（`data/` 目录本身的保护仍然生效）；不要从不信任来源复制来历不明的 `data/` 目录。
+- **`render --out` 安全检查（所有 5 种格式都在写文件或启动 Chromium 之前执行）**：
+  - 禁止写入 `yearbook.json`、`agent-guide.md`、`data/` 或 `photos/` 内任意位置，也禁止覆盖任何已记录的导入源文件、照片源文件（含硬链接指向同一文件）。
+  - `png` 的 `--out` 必须是**目录路径**（若已存在同名普通文件则拒绝），且目标目录不能与 `data/`、`photos/` **相互包含或重叠**——因此直接把 `--out` 指向工作区根目录 `<dir>` 本身也会被拒绝（`UNSAFE_OUT_PATH`）。请用 `<dir>/out/png` 或外部独立目录。
+  - 违反任一条都返回**退出码 `2`**、错误码 `UNSAFE_OUT_PATH`，且保证**零文件写入、零 Chromium 启动**。
+
+### 10.3 全部命令与参数参考
+
+所有命令都接受 `--dir <目录>`（默认当前目录 `.`）和 `--json`。flag 既支持 `--key value` 也支持 `--key=value`；flag 可以放在子命令前后（例如 `npm run yearbook -- --dir ./work/ws inspect --json` 合法）。`story set` / `story reset` / `photo add` 的子命令词（`set`/`reset`/`add`）是必需位置参数，不能省略。
+
+12 个合法 `sceneId`（与 2.2 的 12 屏一一对应）：`cover`、`beginning`、`ritual`、`night`、`ordinary-day`、`footprint`、`objects`、`delegation`、`rescue`、`keep-release`、`memory`、`signature`。
+
+| 命令 | 必填 flag | 可选 flag | 行为与关键边界 |
+|---|---|---|---|
+| `init` | `--year <1900–2200 四位整数>` | — | 创建目录、`data/`、`photos/`、`out/`、`agent-guide.md`（缺失时写）与空白真实 `yearbook.json`（`isFictionalDemo: false`、时间戳为当前时间）。**绝不覆盖已有 `yearbook.json`**：已存在且校验通过时返回 `ok:true, created:false` 和原数据的 `year`，退出码 `0`；若已有 `yearbook.json` 损坏或 schema 不合法则报错退出而不覆盖。`--year` 非法时退出码 `2`（`INVALID_YEAR`） |
+| `agent-guide` | — | — | 重新生成并覆盖 `<dir>/agent-guide.md`（内容 = `public/agent-yearbook-prompt.md` 全文 + CLI 工作区/字段/流程/依赖/退出码说明），返回 `{ ok:true, written:true, path:'agent-guide.md', ... }` |
+| `import` | `--type transactions\|agent\|commits\|project`、`--file <路径>` | — | 把 CSV 或 JSON 合并进工作区对应数组，只读源文件，整批 schema 校验通过后原子写入 `yearbook.json`；返回 `received`、`added`、`skippedDuplicates`（= `received - added`）、`total`、`collection`、`file` |
+| `inspect` | — | — | 只读分析 `yearbook.json`（不修改文件），输出 12 屏就绪/缺口与下一步提问，退出码恒为 `0`（前提 `yearbook.json` 本身合法可读，否则退出码 `1` 或 `3`） |
+| `story set` | `--scene <sceneId>`、`--text <非空白短句>` | — | 写入/替换 `storyOverrides` 中该 `sceneId` 的一条 `{ sceneId, text: text.trim() }`（按 12 屏固定顺序排序）；`--text` trim 后为空报错退出码 `2`（`MISSING_FLAG`）。返回 `changed`、`overrideCount` 和 `audienceNote`。**仅 `self` 受众导出时生效**；渲染时 `buildStoryScenes` 会压缩连续空白并截到 120 字（超长为 119 字 + `…`），改写只改故事主标题，不改原始数据或四幕卡片 `cardOverrides` |
+| `story reset` | `--scene <sceneId>` | — | 移除该 `sceneId` 的 `storyOverrides` 项；原本没有时返回 `removed:false`、`ok:true` 且不改动文件，退出码 `0` |
+| `photo add` | `--scene <sceneId>`、`--file <图片路径>` | — | 用 Sharp 处理本人显式选择的本地照片：按 EXIF 方向自动旋转、剥离 EXIF 等元数据、等比缩放到最长边 ≤1600（`fit:'inside', withoutEnlargement:true`，不放大）、导出 JPEG（质量 85）到 `<dir>/photos/<sceneId>-photo-<随机id>.jpg`，并把 `{ id, src: 'data:image/jpeg;base64,...', sceneId }` 追加进 `storyPhotos`。原图不动；失败时回滚已写的新 jpg，`yearbook.json` 不变。**12 个 `sceneId` 全部支持**（网页照片面板只开放封面/足迹/私人记忆 3 槽位） |
+| `validate` | — | — | 全面检查工作区，返回报告 `ok` / `valid` / `checks` / `issues` / `errors` / `warnings`。只有出现 `severity === 'error'` 的问题才判失败（退出码 `4`）；**仅警告（warning）不失败**（退出码 `0`） |
+| `render` | `--format html\|markdown\|json\|png\|a5` | `--audience self\|trusted\|public`（默认 `self`）、`--out <文件或目录>` | 生成指定格式文件并原子落盘（PNG 先写临时目录再逐个移入目标目录），返回 `files`（相对工作区路径列表）、`out`（绝对目标路径）等。各格式规则见 10.4 |
+| `serve` | — | `--port <0–65535 整数>`（默认 `4173`） | **仅绑定 `127.0.0.1`** 的前台长驻本地预览服务器；不监听局域网/公网。`--port 0` 由操作系统分配空闲端口。详见 10.6 |
+
+`import` 的补充细节：
+
+- **`--type` 与目标字段**：
+  - `transactions`：CSV（复用 `parseTransactionsCsv`）或 JSON 数组 / `{ "transactions": [...] }`，写入 `transactions`，按 `id` 去重；有新增行时把 `bill` 来源标记为 `connected: true`。
+  - `agent`：CSV（复用 `parseAgentEventsCsv`）或 JSON 数组 / `{ "agentEvents": [...] }`（也兼容 `{ "agent": [...] }`），写入 `agentEvents`，按 `id` 去重；有新增行时标记 `agent` 来源接入。
+  - `commits`：CSV（复用 `parseGitCommitsCsv`）或 JSON 数组 / `{ "gitCommits": [...] }`（也兼容 `{ "commits": [...] }`），写入 `gitCommits`，按 `sha` 去重；有新增行时标记 `git` 来源接入。
+  - `project`：**只接收 JSON**（扩展名 `.json` 或 JSON 内容均可，即使是字符串内容也会按 JSON 解析）——项目数组、`{"projects":[...]}` 或单个带 `id` 的 Project 对象，写入 `projects` 项目档案数组，按 `id` 去重；必填 `id, name, createdAt, evidenceIds`，`manualState` 仅允许 `hibernating`/`laid_down`（须本人确认）。它**不会**把浏览器整份项目备份 JSON 拆成多张表导入，也不会改动 `sources` 连接标记。
+- **与网页工作台导入的三个差异（务必知道）**：
+  1. **文件内重复键的处理不同**：网页 CSV 合并遇到同一 CSV 文件内重复 `id`/`sha` 会**报错整份拒绝**；CLI `import` 会保留文件内**首条**、丢弃后续重复行，并在 `skippedDuplicates` 中报告跳过数量。
+  2. **与工作区已有记录重复**：同键记录跳过、不覆盖旧行（`added` 不含它们）；如果 `added === 0`，`yearbook.json` 完全不动（`updatedAt` 也不变），仍返回退出码 `0`。文件内重复与库内重复的合计数 = `skippedDuplicates = received - added`。
+  3. **不拦截虚构演示工作区**：网页工作台禁止把 CSV 混进 `isFictionalDemo: true` 演示；CLI `import` **不做这个拦截**。请只用 `init` 新建的 `isFictionalDemo: false` 工作区承接真实数据，或在导入前自行核对 `yearbook.json`。
+- **CLI `import` 不管的数组**：`memories`（记忆）、`subscriptions`、`durableItems`、`links`、`cardOverrides` 等不由 `import --type` 写入。需要补这些时，可以用网页「手动补录与认领」编辑后导出项目 JSON 作为工作区 `yearbook.json`，或按第 5 节严格 schema 编辑 `yearbook.json`（可选字段省略键，不要写 `null`），随后运行 `validate`。
+- **原子失败**：任一行/一条记录字段不合法（如 `amount` 多于两位小数、`null` 填进可选字段、时间缺时区、未知键、暗卡非 `self` 等）都会整批失败，`yearbook.json` 保持原样，退出码 `3`（`IMPORT_FAILED` / `IMPORT_JSON_SYNTAX` / `IMPORT_FORMAT`），错误 `error.issues` 里带 `{ path, message }` 列表。文件内 BOM（`\uFEFF`）会自动剥掉。
+
+`photo add` 的补充细节与限制：
+
+- 支持常见可解码位图格式（JPEG/PNG/WebP 等 Sharp 支持格式）；文件不存在或不可读报退出码 `1`（`PHOTO_FILE_UNREADABLE`），文件损坏/无法解码报退出码 `3`（`PHOTO_PROCESS_FAILED`）。
+- **总数上限 3 张是全工作区共享的**：已有 3 张时第 4 次直接报退出码 `3`（`PHOTO_LIMIT`），原图与 `yearbook.json` 都不动。CLI 暂未提供 `photo remove` 子命令；换照片请先编辑 `yearbook.json` 移除 `storyPhotos` 中对应旧项，再执行 `photo add`。
+- CLI `photo add` 目前不接收 `caption` 参数（生成项不含 `caption`）；需要图注可在 `yearbook.json` 里给该项补可选 `"caption"`（只在 `self` 故事输出）。
+
+### 10.4 `inspect`、`validate` 与 `render` 输出细节
+
+#### `inspect --json` 返回结构
+
+- `summary`: `{ total: 12, ready, degraded, awaitingInput }`（对应 12 屏各自 `scene.status` 计数）。
+- `scenes`：固定 12 项，每项含 `id`（`sceneId`）、`number`、`title`、`status`（`ready` / `degraded_cases` / `awaiting_input`）、`ready`（布尔值，`status === 'ready'`）、`missing`（缺口说明字符串数组，空数组表示该屏无该项缺口）、`nextQuestion`（建议向本人追问的问题）、`headline`（当前主标题）、`photoCount`（该屏照片数）、`hasOverride`（是否有非空改写）。
+- 其余顶层字段：`year`、`title`、`isFictionalDemo`、`photoCount`（全工作区照片总数）、`overrideCount`、`missingSources`（`connected:false` 的来源 `{ id, kind, label }`）、`nextQuestions`（有缺口屏的问题列表）、`nextSteps`（下一步操作提示数组）。
+
+Agent 应按 `missing` 和 `nextQuestions` 逐项向本人提问补录，而不是自己编故事填空；第 12 屏 `signature` 是固定落款页，`missing` 恒为 `[]`（`cover` 屏只要数据非空通常就绪；`inspect` 的 `missing` 是供追问参考的缺口提示，部分判断比 `buildStoryScenes` 的 `status` 略宽，例如第 06 屏有城市字段但故事因其他门控降级时 `missing` 仍可能为空——判断屏状态请以 `status` / `ready` 与 `missing` 一起看）。
+
+#### `validate` 检查项与退出码
+
+`validate` 检查：文件与目录结构（`yearbook.json` 存在且为合法 JSON、schema 严格校验、12 屏数量与固定顺序、`storyOverrides` 场景合法且不重复、`storyPhotos` ≤3 张且 `id` 唯一、`src` 为安全 PNG/JPEG data URI、`sceneId` 合法）、隐私规则（暗卡 `visibility` 必须为 `self`；带非空 `whoAlias` 且 `visibility !== 'self'` 的记忆必须 `bystanderConsent === true`），并产出 `checks` 字典（键为 `schema`、`scenes12`、`overrides`、`photos`、`privacy`、`files`，值为 `'pass'` 或 `'fail'`）。
+
+- **退出码 `0`**（`ok:true, valid:true`）：没有 error。注意以下情况只是 **warning**，仍返回 `0`：`overrides.empty`（空白改写不生效，建议 `story reset`）、`privacy.darkCardEvidence`（暗卡挂了 `linkedIds`，导出器会自动省略）、缺少 `data/`、`photos/`、`out/` 目录或缺少 `agent-guide.md`（`file.*Missing`）。
+- **退出码 `4`**（`ok:false, valid:false`）：存在任何 error（如 `yearbook.json` 缺失或语法错误/schema 不合法、暗卡非 `self`、`whoAlias` 记忆非 `self` 但未同意、照片超 3 张/外链 src、`data` 等存在但不是目录）。报告里 `errors` 是字符串数组、`warnings` 是警告字符串数组、`issues` 是 `{ severity, code, path, message }` 完整数组。与其他命令不同，即使非 `--json` 模式，`validate` 失败报告的人类可读文本也写到 **stdout**。
+- 对比其他命令：若 `yearbook.json` 根本不存在，`init` 会创建它（返回 `created:true`），而 `inspect` / `import` / `story` / `photo add` / `render` 会直接报错退出码 `1`（`YEARBOOK_NOT_FOUND`）；若 `yearbook.json` 存在但 JSON 语法坏或 schema 不合法，这些命令报退出码 `3`（`INVALID_WORKSPACE_JSON` / `INVALID_WORKSPACE`）。
+
+#### `render` 五种格式对比（务必分清网页导出与 CLI 导出的差别）
+
+`--audience` 默认 `self`，可选 `self | trusted | public`；非法值退出码 `2`（`INVALID_AUDIENCE`）。故事受众的内容粗化规则与网页 12 屏故事一致（见 2.2 表格：`storyOverrides` 仅 `self`；本人照片 `self`/`trusted` 内嵌、`public` 剥离；`caption` 仅 `self`）。CLI `render` 不修改 `yearbook.json`、不清任何 `dirty` 标记。
+
+| `--format` | 默认输出位置（省略 `--out`） | 内容与文件名规则 | 依赖 |
+|---|---|---|---|
+| `html` | `<dir>/out/<year>-story-<audience>.html` | **图片主导 12 屏离线故事 HTML**（`renderStoryHtml`）：内联压缩 WebP 默认视觉 + 允许的本人照片 data URI，内联 CSS、无 `<script>`、严格 CSP `img-src data:`，断网双击可开。文件名默认带 `-story-` | 纯 Node，无需 Chromium |
+| `markdown` | `<dir>/out/<year>-story-<audience>.md` | **四幕 12 张卡片的 Markdown 年结**（`renderMarkdownExport` + `generateStoryCards`，按受众白名单投影、排除隐藏/低隐私卡与未授权记忆），**不是 12 屏逐屏文本**；文件名里虽含 `-story-` 但内容来自四幕卡片管线 | 纯 Node，无需 Chromium |
+| `json` | `<dir>/out/<year>-project.json` | **完整未删减项目备份**（`exportProjectJson`）：含全部原始记录、暗卡、未同意记忆、隐藏卡与覆盖、照片 base64、改写、内部证据定位符。**仅允许 `--audience self`** | 纯 Node，无需 Chromium |
+| `png` | `<dir>/out/story-<audience>-png/` 下 `01-cover.png` … `12-signature.png`（命名为 `<NN>-<sceneId>.png`，共 12 张） | 用 Chromium 对 12 屏故事逐屏截图为 **1080×1920** PNG（截图 CSS 固定每屏 1080×1920）。`--out` 指定输出**目录**（必须安全，见 10.2） | Playwright + **Chromium**（缺失退出 `5`） |
+| `a5` | `<dir>/out/<year>-story-<audience>-A5.pdf` | **12 屏故事逐屏一页的 12 页 A5 PDF**（148mm×210mm，页边距 0，打印内边距由注入 CSS 控制；`--out` 指定 `.pdf` 文件路径）。**注意**：这与网页导出中心「四幕卡片 A5 打印小册」不是同一种产物 | Playwright + **Chromium**（缺失退出 `5`） |
+
+其他 `--out` 规则：
+
+- 对 `html`、`markdown`、`json`、`a5`，若 `--out` 指向**已存在的目录**，CLI 会把该格式的默认文件名写进这个目录；若路径尚不存在（即使以 `/` 结尾习惯命名），会被当作具体文件路径创建（父目录自动 `mkdir -p`）。`png` 的 `--out` 始终按目录处理。
+- `--out` 越界或重叠保护目录时统一报 `UNSAFE_OUT_PATH`（退出码 `2`），已有目标文件不会被截断破坏。
+- **演示标注细节**：`html` 保留页面底部「虚构演示」声明段落；`png` 和 `a5` 的截图/打印 CSS 会隐藏底部 `.demo-notice` 段落以省版面，但每个场景图注上的 **「示例配图」徽标仍然保留**（非演示工作区则标「意象图」）。这些默认图始终是示例/意象，不是本人实拍经历。
+
+#### JSON 备份铁律：`render --format json` 只允许 `self`
+
+JSON 导出是不按受众删减的完整档案，包含你最私密的记忆、暗卡痕迹、照片与内部证据。因此：
+
+- 省略 `--audience`（默认 `self`）或显式 `--audience self`：正常导出。
+- 显式传 `--audience public` 或 `--audience trusted`：在计算或写入任何目标文件**之前**立即抛出 `JSON_AUDIENCE_RESTRICTED`，**退出码 `2`**；默认输出文件和自定义 `--out` 都不会被创建，错误信息也不会回显私有数据正文。
+- 对比网页端：网页「导出项目 JSON」按钮本身不做受众限制（靠用户自觉保管），CLI 把这条边界做成了强制检查。想给指定朋友或公网交付，请导出对应 `--audience trusted|public` 的 `html`（以及按需的 `markdown`），并人工通读确认。
+
+### 10.5 `--json` 契约与稳定退出码总表
+
+- `.npmrc` 已设置 `loglevel=silent`，因此标准调用 `npm run yearbook -- ... --json` 的 **stdout 只包含一个 JSON 文档**，可直接 `JSON.parse`（不要混用 `stderr` 日志解析）。普通命令输出 `JSON.stringify(..., null, 2)` 缩进 JSON。
+- 错误对象统一为 `{ "ok": false, "command": "<命令>", "error": { "code": "...", "message": "...", "issues": [...]? } }`；`validate` 失败则是 `{ "ok": false, "valid": false, "command": "validate", "checks": {...}, "errors": [...], ... }`（没有 `error` 字段，用退出码 `4` 判断）。
+- 不带 `--json` 时：人类可读摘要成功写 stdout，一般错误写 stderr（`validate` 失败摘要例外写 stdout）。
+
+| 退出码 | 含义 | 典型触发场景 / 错误码 |
+|---|---|---|
+| `0` | 成功 | 正常完成；`init` 遇到已有 `yearbook.json`（`created:false`）；`story reset` 无改写可删（`removed:false`）；`import` 全部重复新增 `0` 条；`validate` 仅有 warning；`serve` 按 `Ctrl+C`（SIGINT/SIGTERM）正常关闭 |
+| `1` | 一般执行 / IO / 环境失败 | 未 `init` 找不到 `yearbook.json`（`YEARBOOK_NOT_FOUND`）、源文件或照片原图不存在/不可读（`SOURCE_FILE_UNREADABLE`、`PHOTO_FILE_UNREADABLE`）、写盘失败（`RENDER_WRITE_FAILED`）、Chromium 页面渲染过程抛错（`RENDER_PLAYWRIGHT_FAILED`）、端口被占用（`SERVE_LISTEN_FAILED`）、Node 版本低于 20.19（`NODE_VERSION_UNSUPPORTED`） |
+| `2` | 参数 / 用法 / 安全策略拒绝 | 未知命令或子命令位置错（`UNKNOWN_COMMAND`、`INVALID_SUBCOMMAND`）、未知 flag（`UNKNOWN_FLAG`）、缺 flag 或值（`MISSING_FLAG`、`MISSING_FLAG_VALUE`）、非法 `--year`/`--scene`/`--type`/`--format`/`--audience`/`--port`、非 `self` 导出 JSON（`JSON_AUDIENCE_RESTRICTED`）、`--out` 触碰受保护文件或目录（`UNSAFE_OUT_PATH`） |
+| `3` | 数据导入或工作区数据约束失败 | CSV/JSON 解析或 schema 校验失败原子回滚（`IMPORT_FAILED`、`IMPORT_JSON_SYNTAX`、`IMPORT_FORMAT`）、工作区 `yearbook.json` 损坏或 schema 非法（`INVALID_WORKSPACE_JSON`、`INVALID_WORKSPACE`）、`storyOverrides` 校验失败（`OVERRIDE_VALIDATION_FAILED`）、照片超 3 张（`PHOTO_LIMIT`）、图片无法解码（`PHOTO_PROCESS_FAILED`）或照片写后校验失败（`PHOTO_VALIDATION_FAILED`） |
+| `4` | `validate` 检查未通过 | 报告 `valid:false` 且 `errors` 非空（如缺 `yearbook.json`、schema 失败、暗卡非 `self`、`whoAlias` 记忆未获同意等） |
+| `5` | 依赖 / 浏览器缺失 | `photo add` 找不到 Sharp（`SHARP_UNAVAILABLE`）；`render` 的 `png`/`a5` 找不到 Playwright 或无法启动 Chromium（`PLAYWRIGHT_UNAVAILABLE`）。发生在任何导出文件写入之前 |
+
+### 10.6 `serve`：仅本机回环的实时预览
+
+```bash
+npm run yearbook -- serve --help          # 只打印帮助并立即退出（退出码 0），不监听端口
+npm run yearbook -- serve --dir ./work/yearbook --port 4173
+```
+
+- **只绑定 `127.0.0.1`**：`server.listen(port, '127.0.0.1')` 写死回环地址，不监听 `0.0.0.0`、局域网网卡或公网地址。请只在本机使用，不要自行做反向代理或端口转发把它暴露出去。
+- **路由与行为**（仅接受 `GET` / `HEAD`，其他方法 `405`）：
+  - `/`、`/index.html`、`/story.html`：**每次请求实时读取工作区当前 `yearbook.json`** 重新渲染 `renderStoryHtml`（改了文件刷新浏览器即可看到新结果，无需重启 `serve`）。查询参数 `?audience=self|trusted|public` 控制受众（默认 `self`，非法值回退 `self`）。
+  - `/out/<文件名>`：提供 `<dir>/out/` 下的静态导出文件，限制在 `out/` 目录内（防 `..` 穿越），且只服务白名单扩展名（`.html .htm .md .txt .png .jpg .jpeg .webp .pdf`）。其他路径一律 `404`。
+  - **绝不暴露原始 `yearbook.json`**：访问 `/yearbook.json`、`/data/...`、`/photos/...` 都返回 `404`。响应头带 `X-Content-Type-Options: nosniff` 与 `Cache-Control: no-store`。
+- **进程与输出**：默认端口 `4173`，可用 `--port` 指定 `0–65535` 整数（`0` 让系统分配空闲端口，返回的实际端口见输出）。启动失败（如端口占用）返回退出码 `1`（`SERVE_LISTEN_FAILED`）。
+  - 启动成功后打印访问 URL（如 `本地预览已启动（仅监听 127.0.0.1）：http://127.0.0.1:4173/`，加 `按 Ctrl+C 停止`）。**它不会自动退出**，直到你按 `Ctrl+C`（或发送 `SIGINT`/`SIGTERM`），关闭后以退出码 `0` 结束。
+  - 加 `--json` 时，启动成功先向 stdout 输出**一行** JSON：`{"ok":true,"command":"serve","host":"127.0.0.1","port":4173,"url":"http://127.0.0.1:4173/","dir":"..."}`，随后进程继续保持运行；脚本调用方读到这行后即可访问 URL，用完向子进程发终止信号（`SIGINT`/`SIGTERM`）收尾。
+  - `--help`（或 `-h`）在参数校验与监听之前处理：输出帮助文本（或 `--help --json` 时输出 `{"ok":true,"command":"serve","help":"..."}`）并立即退出码 `0`。
+
+### 10.7 完整推荐流程（Agent 可直接照跑）
+
+下面是经过验证的标准链路：**`init` → `agent-guide` → `import` → `inspect` → `story set` / `photo add` → `validate` → `render`（先 `self` 给本人审阅，再按需出 `trusted`/`public`）**，最后可选 `serve` 本机预览。示例使用仓库自带的三份虚构 CSV 作为练习输入（正式使用时换成你收集到 `data/` 里的真实 CSV/JSON，并先把路径换成绝对路径）。命令块为 **bash 语法**（Windows 下用 Git Bash 执行；PowerShell 用户请把 `WS=...`、`REPO=...` 改成 `$WS="..."`、`$REPO="..."`，或直接在每条命令里写绝对路径）：
+
+```bash
+# 约定工作区放在已被 git 忽略的 ./work/yearbook 下（也可放仓库外的私人目录，推荐绝对路径）
+WS="./work/yearbook"
+REPO="$(pwd)"   # 在仓库根目录执行；换到其他目录时把 REPO 改成仓库绝对路径
+
+# 1. init：初始化工作区（不覆盖已有 yearbook.json；默认生成空白真实数据 isFictionalDemo=false）
+npm run yearbook -- init --year 2026 --dir "$WS" --json
+
+# 2. agent-guide：写入/刷新 agent-guide.md（含提取指令、字段约束、本人确认规则与本 CLI 说明）
+npm run yearbook -- agent-guide --dir "$WS" --json
+# Agent 接下来先阅读 "$WS/agent-guide.md"，向本人收集文件并放入 "$WS/data/"
+
+# 3. import：导入三类 CSV（源文件只读；项目档案 JSON 可用 --type project 追加）
+npm run yearbook -- import --type transactions --file "$REPO/public/samples/transactions.csv" --dir "$WS" --json
+npm run yearbook -- import --type agent --file "$REPO/public/samples/agent-events.csv" --dir "$WS" --json
+npm run yearbook -- import --type commits --file "$REPO/public/samples/commits.csv" --dir "$WS" --json
+# 如有整理好的项目档案 JSON（非整份备份）：
+# npm run yearbook -- import --type project --file "$WS/data/projects.json" --dir "$WS" --json
+
+# 4. inspect：读取 12 屏 ready/missing、缺口与 nextQuestions，把缺口逐项问本人补录（记忆等可手改 JSON 或网页补录后放回 yearbook.json）
+npm run yearbook -- inspect --dir "$WS" --json
+
+# 5. story / photo：本人确认改写文案后写入；本人显式选择的本地照片才可加入（≤3 张，支持任意 12 屏）
+npm run yearbook -- story set --scene cover --text "这一年，我把日子留给了值得的人和事。" --dir "$WS" --json
+# 改主意恢复默认文案：
+# npm run yearbook -- story reset --scene cover --dir "$WS" --json
+# 本人照片示例（路径换成真实存在的本地 JPG/PNG；放哪一屏由本人指定）：
+# npm run yearbook -- photo add --scene cover --file "/absolute/path/to/cover.jpg" --dir "$WS" --json
+# npm run yearbook -- photo add --scene footprint --file "/absolute/path/to/trip.jpg" --dir "$WS" --json
+
+# 6. validate：检查 schema、12 屏、改写、照片、隐私与目录（退出码必须为 0 才继续；有 error 先看 issues）
+npm run yearbook -- validate --dir "$WS" --json
+
+# 7. render：先导出 self HTML 给本人本地审阅；JSON 完整备份也只能用 self 导出、绝不外发
+npm run yearbook -- render --format html --audience self --dir "$WS" --json
+npm run yearbook -- render --format json --audience self --dir "$WS" --json
+
+# 本人审阅确认后，再按受众导出 trusted / public HTML（或 Markdown）；这些 HTML 不含 self 专属改写：
+npm run yearbook -- render --format html --audience trusted --dir "$WS" --json
+npm run yearbook -- render --format html --audience public --dir "$WS" --json
+# 需要 PNG（12 张 1080x1920）或 A5 PDF 时，确保已运行过 npx playwright install chromium：
+npm run yearbook -- render --format png --audience self --dir "$WS" --json
+npm run yearbook -- render --format a5 --audience self --dir "$WS" --json
+
+# 8. 可选：仅本机 127.0.0.1 预览（Ctrl+C 停止；脚本调用可加 --json 读首行 URL）
+npm run yearbook -- serve --dir "$WS" --port 4173
+```
+
+**Agent 执行时的纪律清单**：
+
+1. **示例图/意象图只是装饰意象**：没有本人照片时，12 屏显示的 Pexels 示例照片与 Pillow 艺术图是统一示例素材（演示标「示例配图」、非演示标「意象图」），**绝不能向本人或观众描述成“你今年去了这里 / 这是你的书桌”**。`init` 出来的工作区是非演示数据，未放本人照片的屏会显示「意象图」徽标。
+2. **照片与改写必须本人确认**：只把本人显式挑选的本地照片传给 `photo add`（禁止用默认示例图或 AI 生成图冒充本人照片写入 `storyPhotos`）；`story set` 的短句必须来自本人原话或本人逐字确认的文本。`reviewVerdict`、项目 `manualState`（冬眠/放下）、`links.status = confirmed`、记忆 `visibility` 提升同样必须先得到本人确认。
+3. **先 `self` 审阅再对外**：先导出 `--audience self` 的 HTML 让本人在本机打开核对事实与画面；确认无误后再生成 `trusted` / `public` 版本并人工通读。对外只发投影后的 HTML（或 Markdown），**永远不要把 `yearbook.json` 或 `render --format json` 导出的完整备份发给朋友或上传到公网**。

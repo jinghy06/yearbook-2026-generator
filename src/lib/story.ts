@@ -75,11 +75,6 @@ function num(card: StoryCard | undefined, key: string): number | null {
   return typeof v === 'number' && Number.isFinite(v) ? v : null;
 }
 
-function str(card: StoryCard | undefined, key: string): string | null {
-  const v = card?.metrics[key];
-  return typeof v === 'string' && v.trim() ? v : null;
-}
-
 function countBucket(value: number, unit: string): string {
   if (value <= 0) return `0 ${unit}`;
   if (value < 10) return `0–9 ${unit}`;
@@ -132,6 +127,10 @@ function countWord(n: number): string {
 
 function isCoffeeCategory(category: string): boolean {
   return /咖啡|茶饮/.test(category);
+}
+
+function isSubscriptionTransaction(t: Transaction): boolean {
+  return Boolean(t.subscriptionId?.trim()) || /订阅/.test(t.category);
 }
 
 function trustedMemories(data: YearbookData) {
@@ -386,7 +385,6 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
     cardOverrides: data.cardOverrides.map((o) => (o.hidden ? { ...o, hidden: false } : o)),
   });
   const cardByNumber = new Map(cards.map((c) => [c.number, c]));
-  const c2 = cardByNumber.get(2);
   const c4 = cardByNumber.get(4);
   const c5 = cardByNumber.get(5);
   const c6 = cardByNumber.get(6);
@@ -397,6 +395,7 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
     (t) => t.kind === 'purchase' && inYear(t.tsAuth, t.localTz, data.year),
   );
   const safePurchases = inYearPurchases.filter((t) => !isSensitiveContext(t.category, t.merchant));
+  const nonSubscriptionSafePurchases = safePurchases.filter((t) => !isSubscriptionTransaction(t));
   const firstPurchase = safePurchases
     .filter((t) => t.essential === false && t.currency === 'CNY')
     .sort((a, b) => Date.parse(a.tsAuth) - Date.parse(b.tsAuth))[0];
@@ -483,10 +482,18 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
     })(),
 
     ritual: (() => {
-      const category = str(c2, 'anchorCategory');
-      const count = num(c2, 'ritualCount') ?? 0;
-      const medianTime = str(c2, 'medianLocalTime');
-      const items = category ? safePurchases.filter((t) => t.category === category) : [];
+      const byCategory = new Map<string, Transaction[]>();
+      for (const t of nonSubscriptionSafePurchases) {
+        if (t.currency !== 'CNY') continue;
+        const list = byCategory.get(t.category) ?? [];
+        list.push(t);
+        byCategory.set(t.category, list);
+      }
+      const items = [...byCategory.values()]
+        .filter((list) => list.length >= 2 && new Set(list.map((t) => t.merchant.trim()).filter(Boolean)).size > 0)
+        .sort((a, b) => b.length - a.length || (a[0]?.category ?? '').localeCompare(b[0]?.category ?? ''))[0] ?? [];
+      const category = items[0]?.category ?? null;
+      const count = items.length;
       const merchantCounts = new Map<string, number>();
       for (const t of items) {
         if (t.merchant.trim()) merchantCounts.set(t.merchant, (merchantCounts.get(t.merchant) ?? 0) + 1);
@@ -497,10 +504,20 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
           headline: '常做的那件小事，记录还不够。',
           lines: ['再多几笔，才看得出它像不像习惯。'],
           status: 'awaiting_input',
+          evidenceIds: [],
         };
       }
+      const times = items
+        .map((t) => {
+          const p = getZonedDateParts(t.tsAuth, t.localTz);
+          return p.hour * 60 + p.minute;
+        })
+        .sort((a, b) => a - b);
+      const mid = Math.floor(times.length / 2);
+      const medianMin = times.length % 2 ? times[mid] : (times[mid - 1] + times[mid]) / 2;
+      const medianTime = `${pad2(Math.floor(medianMin / 60))}:${pad2(medianMin % 60)}`;
       const safeCategory = audience === 'public' || isSensitiveContext(category) ? '日常开销' : category;
-      const timeText = medianTime && /^\d{2}:\d{2}$/.test(medianTime)
+      const timeText = /^\d{2}:\d{2}$/.test(medianTime)
         ? audience === 'self' ? `${medianTime}前后` : timeSlot(Number(medianTime.slice(0, 2)))
         : null;
       const headline = count < 4
@@ -512,8 +529,8 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
       return {
         headline: cleanShortText(headline, 64),
         lines: line ? [line] : [],
-        status: c2?.status ?? 'degraded_cases',
-        evidenceIds: c2?.evidenceIds ?? [],
+        status: count >= 4 ? 'ready' : 'degraded_cases',
+        evidenceIds: items.flatMap((t) => t.evidenceIds),
       };
     })(),
 
@@ -554,7 +571,7 @@ export function buildStoryScenes(data: YearbookData, audience: PrivacyLevel = 's
       }
 
       const merchantCounts = new Map<string, { count: number; category: string }>();
-      for (const t of safePurchases) {
+      for (const t of nonSubscriptionSafePurchases) {
         const name = t.merchant.trim();
         if (!name) continue;
         const entry = merchantCounts.get(name) ?? { count: 0, category: t.category };

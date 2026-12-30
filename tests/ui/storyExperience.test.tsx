@@ -356,7 +356,7 @@ describe('scroll state helpers and ExportCenter story HTML wiring', () => {
       expect(html).not.toMatch(/https?:\/\//i);
 
       const storyHtml = renderStoryHtml({ data, audience });
-      expect(storyHtml.match(/<section class="story-scene"/g)).toHaveLength(12);
+      expect(storyHtml.match(/<section class="story-scene\b/g)).toHaveLength(12);
       expect(storyHtml).toContain("default-src 'none'");
       if (audience === 'self') {
         expect(storyHtml).toContain('PRIVATE_STORY_OVERRIDE_不应进公开版');

@@ -537,6 +537,97 @@ describe('buildStoryScenes', () => {
     }
   });
 
+  it('leaves ritual and footprint blank when records are only subscription charges', () => {
+    const data = createEmptyYearbook(2026);
+    for (let i = 0; i < 8; i += 1) {
+      data.transactions.push(makeTx(`sub-id-${i}`, `2026-0${(i % 9) + 1}-05T09:00:00+08:00`, {
+        merchant: '云梭编程订阅', category: '软件服务', subscriptionId: 'sub-yunsuo',
+      }));
+    }
+    for (let i = 0; i < 4; i += 1) {
+      data.transactions.push(makeTx(`sub-cat-${i}`, `2026-0${i + 1}-15T09:30:00+08:00`, {
+        merchant: '月度云盘会员', category: '软件订阅',
+      }));
+    }
+
+    for (const audience of ['self', 'trusted', 'public'] as const) {
+      const scenes = buildStoryScenes(data, audience);
+      const ritual = scenes[2];
+      const footprint = scenes[5];
+      for (const scene of [ritual, footprint]) {
+        expect(scene.status, `${audience}:${scene.id}`).toBe('awaiting_input');
+        expect(JSON.stringify(scene)).not.toContain('云梭');
+        expect(JSON.stringify(scene)).not.toContain('云盘');
+        expect(scene.headline + scene.lines.join('')).not.toMatch(/去了.+次/);
+      }
+      expect(footprint.headline).toContain('留白');
+      expect(ritual.headline).toContain('记录还不够');
+      if (audience === 'public') {
+        expect(ritual.evidenceIds).toEqual([]);
+        expect(footprint.evidenceIds).toEqual([]);
+      }
+    }
+  });
+
+  it('picks coffee over more frequent subscription charges for ritual and footprint merchant fallback', () => {
+    const data = createEmptyYearbook(2026);
+    for (let i = 0; i < 12; i += 1) {
+      data.transactions.push(makeTx(`sub-${i}`, `2026-${String((i % 12) + 1).padStart(2, '0')}-03T08:30:00+08:00`, {
+        merchant: '云梭编程订阅',
+        category: i < 8 ? '软件订阅' : '开发工具',
+        ...(i < 8 ? {} : { subscriptionId: 'sub-yunsuo' }),
+      }));
+    }
+    for (let i = 0; i < 3; i += 1) {
+      data.transactions.push(makeTx(`coffee-${i}`, `2026-04-0${i + 1}T09:15:00+08:00`, {
+        merchant: '巷口咖啡', category: '咖啡与茶饮', evidenceIds: [`ev-coffee-${i}`],
+      }));
+    }
+
+    const self = buildStoryScenes(data, 'self');
+    expect(self[2].headline).toContain('咖啡与茶饮');
+    expect(self[2].lines.join('')).toContain('巷口咖啡');
+    expect(JSON.stringify(self[2])).not.toContain('云梭');
+    expect(JSON.stringify(self[2])).not.toContain('12次');
+
+    expect(self[5].headline).toBe('巷口咖啡，今年去了3次。');
+    expect(JSON.stringify(self[5])).not.toContain('云梭');
+  });
+
+  it('keeps public ritual and footprint free of subscription merchants while preserving non-self privacy', () => {
+    const data = createEmptyYearbook(2026);
+    for (let i = 0; i < 12; i += 1) {
+      data.transactions.push(makeTx(`pub-sub-${i}`, `2026-${String((i % 12) + 1).padStart(2, '0')}-06T08:30:00+08:00`, {
+        merchant: '云梭编程订阅', category: '订阅服务', subscriptionId: 'sub-yunsuo', evidenceIds: [`ev-sub-${i}`],
+      }));
+    }
+    for (let i = 0; i < 4; i += 1) {
+      data.transactions.push(makeTx(`pub-coffee-${i}`, `2026-05-0${i + 1}T10:00:00+08:00`, {
+        merchant: '巷口咖啡', category: '咖啡与茶饮', evidenceIds: [`ev-pub-coffee-${i}`],
+      }));
+    }
+
+    const trusted = buildStoryScenes(data, 'trusted');
+    expect(JSON.stringify(trusted[2])).not.toContain('云梭');
+    expect(JSON.stringify(trusted[2])).not.toContain('巷口咖啡');
+    expect(JSON.stringify(trusted[5])).not.toContain('云梭');
+    expect(JSON.stringify(trusted[5])).not.toContain('巷口咖啡');
+
+    const publicScenes = buildStoryScenes(data, 'public');
+    const publicRitual = publicScenes[2];
+    const publicFoot = publicScenes[5];
+    expect(publicRitual.headline).toContain('日常开销');
+    expect(publicRitual.headline).toContain('4次');
+    expect(publicFoot.status).toBe('ready');
+    for (const scene of [publicRitual, publicFoot]) {
+      const text = JSON.stringify(scene);
+      expect(text).not.toContain('云梭');
+      expect(text).not.toContain('巷口咖啡');
+      expect(text).not.toMatch(/去了.+次/);
+      expect(scene.evidenceIds).toEqual([]);
+    }
+  });
+
   it('ships a concise Chinese Agent extraction prompt covering 8 categories, evidence, null and confirmation', () => {
     const fs = (globalThis as unknown as {
       process: { getBuiltinModule: (name: string) => { readFileSync: (path: URL, encoding: string) => string } };

@@ -1,12 +1,17 @@
 import { useMemo, useRef, useState } from 'react';
 import { buildStoryScenes } from '../../lib/story';
-import { renderStoryHtml } from '../../lib/storyExport';
 import { downloadTextFile } from '../../lib/export';
 import type { StudioAction, StudioSection } from '../../hooks/studioState';
 import { useStoryScroll } from '../../hooks/useStoryScroll';
 import type { StoryScene, StorySceneKey, StoryPhoto, YearbookData } from '../../types/yearbook';
 import { StoryMotif } from './storyMotifs';
 import { StoryOverrideEditor } from './StoryOverrideEditor';
+import {
+  STORY_LAYOUT_BY_SCENE_KEY,
+  StoryEditorialVisuals,
+  isDarkStoryLayout,
+  isFullBleedStoryLayout,
+} from './storyEditorial';
 import {
   STORY_PHOTO_SLOTS,
   getSlotPhotos,
@@ -55,6 +60,8 @@ export default function StoryView({
   const [photoError, setPhotoError] = useState('');
   const [editingId, setEditingId] = useState<StorySceneKey | null>(null);
   const [localNotice, setLocalNotice] = useState('');
+  const [storyExporting, setStoryExporting] = useState(false);
+  const [storyExportError, setStoryExportError] = useState('');
   const editButtonRefs = useRef<Partial<Record<StorySceneKey, HTMLButtonElement | null>>>({});
 
   const currentScene = scenes[currentIndex] ?? scenes[0];
@@ -62,10 +69,19 @@ export default function StoryView({
   const visibleNotice = localNotice || notice;
   const overriddenIds = new Set((data.storyOverrides ?? []).filter((o) => o.text.trim()).map((o) => o.sceneId));
 
-  const handleExportStory = () => {
-    const html = renderStoryHtml({ data, audience: 'self' });
-    downloadTextFile(`${data.year}-story-12screens-self.html`, html, 'text/html');
-    setLocalNotice('12 屏故事 HTML 已生成并下载，断网双击即可打开。');
+  const handleExportStory = async () => {
+    setStoryExportError('');
+    setStoryExporting(true);
+    try {
+      const { renderStoryHtml } = await import('../../lib/storyExport');
+      const html = renderStoryHtml({ data, audience: 'self' });
+      downloadTextFile(`${data.year}-story-12screens-self.html`, html, 'text/html');
+      setLocalNotice('12 屏故事 HTML 已生成并下载，断网双击即可打开。');
+    } catch (err) {
+      setStoryExportError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setStoryExporting(false);
+    }
   };
 
   const handlePhotoChange = async (sceneId: StorySceneKey, input: HTMLInputElement) => {
@@ -121,7 +137,7 @@ export default function StoryView({
           >
             照片 {photoCount}/3
           </button>
-          <button type="button" className="story-top-link" onClick={handleExportStory}>
+          <button type="button" className="story-top-link" aria-label="下载故事 HTML" disabled={storyExporting} aria-busy={storyExporting} onClick={handleExportStory}>
             <span className="label-wide">下载故事 HTML</span>
             <span className="label-narrow">下载 HTML</span>
           </button>
@@ -177,7 +193,7 @@ export default function StoryView({
                   ) : (
                     <div className="story-photo-empty" aria-hidden="true">
                       <StoryMotif sceneKey={slot.sceneId} />
-                      <span>未选照片时用手绘小图形</span>
+                      <span>未选照片时显示示例配图或意象图</span>
                     </div>
                   )}
                   <div className="field-group">
@@ -225,6 +241,7 @@ export default function StoryView({
         </div>
       ) : null}
       {visibleNotice ? <div className="story-notice-strip" role="status">{visibleNotice}</div> : null}
+      {storyExportError ? <div className="alert-box alert-error story-alert" role="alert">故事 HTML 导出失败：{storyExportError}</div> : null}
 
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         第 {currentIndex + 1} 屏，共 12 屏：{currentScene.title}
@@ -281,43 +298,43 @@ export default function StoryView({
           const HeadingTag = scene.number === 1 ? 'h1' : 'h2';
           const isEditing = editingId === scene.id;
           const isOverridden = overriddenIds.has(scene.id);
+          const layout = STORY_LAYOUT_BY_SCENE_KEY[scene.id];
+          const isFullBleed = isFullBleedStoryLayout(layout);
+          const visuals = (
+            <StoryEditorialVisuals
+              scene={scene}
+              previousScenes={scenes}
+              year={data.year}
+              isDemo={data.isFictionalDemo}
+            />
+          );
           return (
             <section
               key={scene.id}
               id={`story-scene-${scene.indexLabel}`}
               ref={(el) => { sectionRefs.current[index] = el; }}
-              className={`story-scene story-tone-${index % 4} ${currentIndex === index ? 'is-current' : ''}`}
+              className={`story-scene story-layout-${layout} ${isDarkStoryLayout(layout) ? 'story-scene-dark' : ''} ${currentIndex === index ? 'is-current' : ''}`}
               data-story-position={index}
               data-scene-key={scene.id}
               aria-labelledby={`story-heading-${scene.id}`}
               tabIndex={-1}
             >
+              {isFullBleed ? visuals : null}
               <div className="story-scene-inner">
                 <div className="story-scene-top">
                   <span className="story-scene-kicker">{scene.title}</span>
                   {isOverridden ? <span className="story-edited-tag">本人改写</span> : null}
                 </div>
 
-                <div className="story-scene-body">
-                  <div className="story-motif-wrap">
-                    <StoryMotif sceneKey={scene.id} />
+                <div className={`story-layout-grid story-layout-grid-${layout}`}>
+                  {isFullBleed ? null : visuals}
+                  <div className="story-scene-body">
+                    <HeadingTag id={`story-heading-${scene.id}`} className="story-headline">
+                      <span className="sr-only">第 {scene.number} 屏 / 12 · {scene.title}：</span>
+                      {scene.headline}
+                    </HeadingTag>
+                    {supplement ? <p className="story-supplement">{supplement}</p> : null}
                   </div>
-                  <HeadingTag id={`story-heading-${scene.id}`} className="story-headline">
-                    <span className="sr-only">第 {scene.number} 屏 / 12 · {scene.title}：</span>
-                    {scene.headline}
-                  </HeadingTag>
-                  {supplement ? <p className="story-supplement">{supplement}</p> : null}
-
-                  {scene.photos[0] ? (
-                    <figure className="story-photo-figure">
-                      <img
-                        src={scene.photos[0].src}
-                        alt={scene.photos[0].caption || `${scene.title} · 本人本地照片`}
-                        decoding="async"
-                      />
-                      {scene.photos[0].caption ? <figcaption>{scene.photos[0].caption}</figcaption> : null}
-                    </figure>
-                  ) : null}
                 </div>
 
                 <div className={`story-scene-bottom ${scene.number === 1 ? '' : 'story-scene-bottom-actions-only'}`}>

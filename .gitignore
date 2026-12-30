@@ -20,3 +20,10 @@ out/
 *.sqlite
 *.sqlite3
 *.zip
+
+# Local asset downloads and model caches (never commit)
+.asset-cache/
+.cache/
+.hf-cache/
+.model-cache/
+local-models/
